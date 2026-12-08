@@ -1,0 +1,59 @@
+# Merges (squash) a pull request once check.yml passed on it, if and only if every file it changes is a proof:
+# proofs/<problem id>.lean, added or modified, exactly one file. Anything else (statements, problems, tools,
+# workflows, README...) is never merged here: a maintainer reviews and merges it by hand.
+# Runs from main (workflow_run), never with code from the pull request: it only reads the pull request through the API.
+name: automerge
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: automerge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  merge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Merge a proofs-only pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'
+          # The pull request the green run belongs to (the run's own list is empty for a fork: then ask the API).
+          N=$(printf '%s' "$RUN_PRS" | python3 -I -c 'import json,sys; p=json.load(sys.stdin) or []; print(p[0]["number"] if len(p) == 1 else "")')
+          if [ -z "$N" ]; then
+            N=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.state == "open")] | if length == 1 then .[0].number else "" end')
+          fi
+          [ -n "$N" ] || { echo "no single open pull request for $SHA: nothing to do"; exit 0; }
+          printf '%s' "$N" | grep -Eq '^[0-9]+$'
+          gh api "repos/$REPO/pulls/$N" > pr.json
+          python3 -I - "$SHA" <<'PY' || { echo "pull request #$N is not mergeable here: left for a maintainer"; exit 0; }
+          import json, sys
+          pr = json.load(open("pr.json"))
+          ok = (pr["state"] == "open" and not pr["draft"] and pr["head"]["sha"] == sys.argv[1]
+                and pr["base"]["ref"] == pr["base"]["repo"]["default_branch"])
+          sys.exit(0 if ok else 1)
+          PY
+          gh api --paginate "repos/$REPO/pulls/$N/files" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > files.tsv
+          cat files.tsv
+          python3 -I - <<'PY' || { echo "pull request #$N changes more than one proof under proofs/: left for a maintainer"; exit 0; }
+          import re, sys
+          rows = [l.rstrip("\n").split("\t") for l in open("files.tsv", encoding="utf-8") if l.strip()]
+          ok = len(rows) == 1 and all(
+              st in ("added", "modified") and not prev
+              and re.fullmatch(r"proofs/[a-z0-9][a-z0-9-]{2,99}\.lean", name)
+              for st, name, prev in rows)
+          sys.exit(0 if ok else 1)
+          PY
+          # --match-head-commit: refuses if anything was pushed after the green run.
+          gh pr merge "$N" --repo "$REPO" --squash --match-head-commit "$SHA"
+          echo "merged #$N"

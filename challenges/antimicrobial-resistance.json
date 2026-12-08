@@ -1,0 +1,21 @@
+{
+  "id": "antimicrobial-resistance",
+  "title": "Anticipate the evolution of antimicrobial resistance",
+  "goal": "Understand how bacteria and other pathogens become resistant to drugs, through mutations that arise at random and are then selected, so that the emergence of resistance can be anticipated.",
+  "honest_scope": {
+    "would": "Decide how long the simplest model of adaptation by successive beneficial mutations, a random walk to fitter one-mutant neighbours, can take on fitness landscapes without reciprocal sign epistasis (the open Random-Edge question on acyclic unique sink orientations of the cube), and prove where the mode of the Lea–Coulson (Luria–Delbrück) mutant-number laws moves, a structural property of the distribution used in fluctuation analysis to estimate mutation rates.",
+    "would_not": "These are statements about idealised models: strong selection and weak mutation on a fixed fitness landscape, and an idealised law for the number of mutants in a culture. Solving them would not produce an antibiotic, predict resistance in a patient or a hospital, or replace susceptibility testing and surveillance. This challenge lists two problems so far: it is a starting point."
+  },
+  "why_math": "Resistance to a drug often needs several mutations, and the order in which they can be acquired depends on epistasis. When selection is strong and mutations are rare, adaptation is a walk on a fitness landscape over the cube of genotypes that moves to a fitter one-mutant neighbour. On landscapes without reciprocal sign epistasis this walk is the Random-Edge pivot rule on an acyclic unique sink orientation, and whether it can take exponentially many steps is a long-standing open question of combinatorial optimisation: the known bounds are 2^Ω(√(n log n)) and O(1.8^n). Mutation rates to resistance are measured by Luria–Delbrück fluctuation analysis, whose mutant-number laws raise exact questions of unimodality and infinite divisibility. Both kinds of question admit Lean proofs.",
+  "problems": [
+    "random-edge-auso-semismooth-fitness-landscape",
+    "luria-delbruck-dsd-threshold"
+  ],
+  "candidates": [],
+  "references": [
+    "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6499524/",
+    "https://doi.org/10.1093/genetics/iyag287",
+    "https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ICALP.2016.51",
+    "https://www.mdpi.com/2075-1680/11/11/584"
+  ]
+}

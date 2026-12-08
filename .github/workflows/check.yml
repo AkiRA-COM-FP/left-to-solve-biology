@@ -1,0 +1,101 @@
+# Compiles the Lean files a pull request (or a push to main) adds or changes, then audits them with tools/guard.py:
+# a proof must prove its problem's Statements/<id>.lean exactly, with no sorry and no axiom beyond propext,
+# Classical.choice and Quot.sound. No secrets, read-only token. automerge.yml merges a green pull request that only
+# touches proofs/.
+name: check
+run-name: "check ${{ github.event_name == 'pull_request' && format('#{0}', github.event.pull_request.number) || github.sha }}"
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # On a pull request HEAD is GitHub's merge into the base: HEAD^1 is the base, so the diff below is
+          # exactly the pull request's change.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Files to check
+        id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-status --no-renames HEAD^1 HEAD > /tmp/changes.txt
+            # The checker, the problems and the Lean pins come from the base branch, never from the pull request.
+            git checkout HEAD^1 -- tools problems lakefile.toml lake-manifest.json lean-toolchain
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+               && git fetch -q --depth=1 origin "$BEFORE"; then
+            git diff --name-status --no-renames "$BEFORE" HEAD > /tmp/changes.txt
+          else
+            git ls-files 'proofs/*.lean' 'Statements/*.lean' | sed 's/^/A\t/' > /tmp/changes.txt
+          fi
+          T=$(openssl rand -hex 16); echo "::stop-commands::$T"; cat /tmp/changes.txt; echo "::$T::"
+          # Lean files to compile: added or modified proofs and statements (a deleted file has nothing to compile).
+          awk -F'\t' '$1 != "D" && ($2 ~ /^proofs\// || $2 ~ /^Statements\//) && $2 ~ /\.lean$/ {print $2}' /tmp/changes.txt > /tmp/targets.txt
+          # File names are attacker-controlled: a strict whitelist before any later step uses them.
+          if grep -Evq '^(proofs|Statements)/[a-z0-9][a-z0-9-]{2,99}\.lean$' /tmp/targets.txt; then
+            echo "::error::Lean files must be named proofs/<problem id>.lean or Statements/<problem id>.lean (a-z, 0-9, -)"; exit 1
+          fi
+          if [ "$EVENT" = pull_request ] && [ "$(grep -c '^proofs/' /tmp/targets.txt || true)" -gt 1 ]; then
+            echo "::error::one pull request per problem: this one changes several files under proofs/"; exit 1
+          fi
+          # Statements first, so a proof is never checked before the statement it imports compiles.
+          { grep '^Statements/' /tmp/targets.txt || true; grep '^proofs/' /tmp/targets.txt || true; } > targets.txt
+          echo "count=$(wc -l < targets.txt)" >> "$GITHUB_OUTPUT"
+          echo "Lean files to check: $(wc -l < targets.txt)"
+      - name: Restore Lean toolchain and packages
+        if: steps.files.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            .lake/packages
+          key: lean-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+      - name: Install elan and get the Mathlib cache
+        if: steps.files.outputs.count != '0'
+        run: |
+          set -euo pipefail
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*"; sleep $((i * 20)); done; return 1; }
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          retry lake exe cache get
+      - name: Compile and audit
+        if: steps.files.outputs.count != '0'
+        run: |
+          set -uo pipefail
+          FAIL=0
+          echo "### Lean check" >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r F; do
+            ID=$(basename "$F" .lean)
+            echo "::group::$F"
+            # The statement module a proof imports (or the statement itself) is built first: one module, not the library.
+            if [ -f "Statements/$ID.lean" ]; then
+              timeout 1200 lake build "Statements.«$ID»" || { echo "::error::Statements/$ID.lean does not build"; FAIL=1; echo "::endgroup::"; continue; }
+            fi
+            python3 -I tools/guard.py --timeout 1800 "$F" > verdict.json; RC=$?
+            T=$(openssl rand -hex 16); echo "::stop-commands::$T"
+            python3 -I -c 'import json;d=json.load(open("verdict.json"));print(d["log"]);print();print(d["verdict"].upper(), "-", d["reason"])'
+            echo "::$T::"
+            echo "::endgroup::"
+            V=$(python3 -I -c 'import json;d=json.load(open("verdict.json"));print(d["verdict"], "-", d["reason"].replace("`", "'"'"'"))')
+            echo "- \`$F\`: $V" >> "$GITHUB_STEP_SUMMARY"
+            [ $RC -eq 0 ] || FAIL=1
+          done < targets.txt
+          exit $FAIL

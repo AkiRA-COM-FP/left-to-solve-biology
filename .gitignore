@@ -1,0 +1,10 @@
+# Lean / Lake build artifacts and downloaded packages
+.lake/
+build/
+lake-packages/
+# temporary files written by tools/guard.py
+BioSubmission_*.lean
+verdict.json
+targets.txt
+__pycache__/
+*.pyc
