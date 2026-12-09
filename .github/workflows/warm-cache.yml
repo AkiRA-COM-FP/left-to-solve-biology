@@ -1,0 +1,90 @@
+# Fills, on main, the caches every check.yml run restores (a cache saved on main can be read by every pull request; one
+# saved by a pull request only by that pull request, so check.yml saves none):
+#  lean   the Lean toolchain (~/.elan) and the packages with Mathlib's build (.lake/packages, `lake exe cache get`), for
+#         the pins in lean-toolchain and lake-manifest.json. Same paths and key as check.yml's restore step.
+#  image  the sandbox image of tools/biology_run.sh (python:3.12-slim with tools/biology_requirements.txt), saved with
+#         `docker save`: an evidence run loads it instead of pulling from Docker Hub and installing from PyPI.
+# Trusted: runs main's code and the pinned upstreams only, never a pull request's files. Daily, because GitHub evicts a
+# cache nobody read for 7 days; a run that finds both caches does nothing.
+name: warm-cache
+on:
+  push:
+    branches: [main]
+    paths: ["lean-toolchain", "lake-manifest.json", "lakefile.toml", "tools/biology_requirements.txt", "tools/biology_run.sh", ".github/workflows/warm-cache.yml"]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: warm-cache
+  cancel-in-progress: false
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools  # (and the files at the root: the Lean pins)
+      - name: Already cached?
+        id: hit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.elan
+            .lake/packages
+          key: lean-v1-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          lookup-only: true
+      - name: Lean toolchain and Mathlib cache
+        if: steps.hit.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*"; sleep $((i * 20)); done; return 1; }
+          retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          retry lake exe cache get
+          du -sh ~/.elan .lake/packages
+      - name: Save for every pull request
+        if: steps.hit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.elan
+            .lake/packages
+          key: lean-v1-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Key
+        id: key
+        # the same key as check.yml's evidence job computes from the base branch's tools
+        run: echo "image=bio-run-image-v1-$(sha256sum tools/biology_requirements.txt | cut -c1-12)-$(sha256sum tools/biology_run.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - name: Already cached?
+        id: hit
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/bio-image
+          key: ${{ steps.key.outputs.image }}
+          lookup-only: true
+      - name: Build and save the image
+        if: steps.hit.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          TAG=$(bash tools/biology_run.sh --build-image)
+          mkdir -p /tmp/bio-image && docker save -o /tmp/bio-image/image.tar "$TAG"
+          du -sh /tmp/bio-image
+      - name: Save for every pull request
+        if: steps.hit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/bio-image
+          key: ${{ steps.key.outputs.image }}

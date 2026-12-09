@@ -9,8 +9,20 @@
 # sandbox could not run. Ported from the site's tools/physics_run.sh.
 # Env: BIOLOGY_TIMEOUT (seconds, default 600), BIOLOGY_SANDBOX=docker|unshare (default: docker; refused without it).
 # PHYSICS_TIMEOUT and PHYSICS_SANDBOX are read too, for the site's client (tools/oma.sh).
+#   tools/biology_run.sh --build-image   builds the Docker image if it is not there yet and prints its tag (used by
+#                                        .github/workflows/warm-cache.yml, which keeps it in the Actions cache)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+image=lts-biology-run:$(sha256sum "$here/biology_requirements.txt" | cut -c1-12)
+build_image() {  # the image, built once (with network) from the base image and the pinned requirements
+  docker image inspect "$image" >/dev/null 2>&1 && return 0
+  printf 'FROM python:3.12-slim\nCOPY biology_requirements.txt /r.txt\nRUN pip install --no-cache-dir -r /r.txt && useradd -m runner\nUSER runner\n' |
+    docker build -q -t "$image" -f - "$here" >/dev/null
+}
+if [ "${1:-}" = --build-image ]; then
+  build_image || { echo "error: could not build the sandbox image" >&2; exit 2; }
+  echo "$image"; exit 0
+fi
 dir=${1:?usage: tools/biology_run.sh evidence/<id>/<login>-<n>}
 limit=${BIOLOGY_TIMEOUT:-${PHYSICS_TIMEOUT:-600}}
 [[ "$limit" =~ ^[0-9]{1,5}$ ]] || { echo "error: BIOLOGY_TIMEOUT must be a number of seconds"; exit 2; }
@@ -43,11 +55,7 @@ fi
 start=$(date +%s)
 case "$mode" in
   docker)
-    image=lts-biology-run:$(sha256sum "$here/biology_requirements.txt" | cut -c1-12)
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-      printf 'FROM python:3.12-slim\nCOPY biology_requirements.txt /r.txt\nRUN pip install --no-cache-dir -r /r.txt && useradd -m runner\nUSER runner\n' |
-        docker build -q -t "$image" -f - "$here" >/dev/null || { echo "error: could not build the sandbox image"; exit 2; }
-    fi
+    build_image || { echo "error: could not build the sandbox image"; exit 2; }
     capped timeout --kill-after=10 "$((limit + 30))" docker run --rm --network none --cpus 1 --memory 2g --memory-swap 2g --pids-limit 128 \
       --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges \
       -v "$work/run.py:/work/run.py:ro" -w /work "$image" timeout "$limit" python -I run.py

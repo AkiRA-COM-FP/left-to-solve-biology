@@ -1,0 +1,41 @@
+# The one job that writes main (concurrency group main-writer; nothing else pushes or merges): tools/biology_writer.py
+#  - merges the pull requests automerge.yml validated (its merge tickets), oldest pull request first, each with
+#    --match-head-commit; one whose proof or evidence folder is already on main is left (the first one wins);
+#  - regenerates results.json (tools/biology_results.py) once per batch: after a quiet minute without a merge, or at
+#    least every 5 minutes while merges keep coming; never one commit per merge. When main moved under it, it fetches,
+#    regenerates and pushes again; never a forced push.
+# Started by automerge.yml after each ticket (runs started while one waits collapse into it: GitHub keeps one pending
+# run per group, and every run takes every ticket), by a maintainer's push to main that touches a contribution, by the
+# schedule (a safety net) or by hand. Its own commit is pushed with GITHUB_TOKEN (which starts no workflow) and says
+# [skip ci]. No secret beyond GITHUB_TOKEN.
+name: writer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["proofs/**", "evidence/**", "Statements/**", "problems/**", "results.json", "tools/biology_results.py", "tools/biology_writer.py"]
+  schedule:
+    - cron: "7,37 * * * *"
+permissions:
+  contents: write
+  pull-requests: write  # squash-merge
+  actions: write        # list, read and delete merge tickets
+concurrency:
+  group: main-writer
+  cancel-in-progress: false
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0     # the merge commits give each results.json entry its pull request, author and date
+          filter: blob:none  # the history without old file contents (git log reads trees only): stays small as main grows
+      - name: Merge the tickets, then results.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.repository_id }}
+        run: python3 -I tools/biology_writer.py

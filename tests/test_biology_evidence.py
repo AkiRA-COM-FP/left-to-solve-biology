@@ -122,7 +122,7 @@ ok(ev.check(f, "alice", "no-such-problem-xyz", rd) != [], "unknown problem refus
 # the workflows: no secret but GITHUB_TOKEN, ubuntu-latest, timeouts, untrusted text only through env
 WF = os.path.join(ROOT, ".github", "workflows")
 wfs = {n: open(os.path.join(WF, n), encoding="utf-8").read() for n in sorted(os.listdir(WF)) if n.endswith(".yml")}
-ok(set(wfs) >= {"check.yml", "automerge.yml", "results.yml"}, "workflows: check, automerge, results")
+ok(set(wfs) >= {"check.yml", "automerge.yml", "writer.yml", "warm-cache.yml"}, "workflows: check, automerge, writer, warm-cache")
 for n, wf in wfs.items():
     ok("pull_request_target" not in wf, f"{n}: never pull_request_target")
     ok(set(re.findall(r"secrets\.([A-Za-z_]+)", wf)) <= {"GITHUB_TOKEN"}, f"{n}: no secret beyond GITHUB_TOKEN")
@@ -136,20 +136,46 @@ for n, wf in wfs.items():
         l for l in wf.splitlines() if re.match(r"^\s*run:|^\s{10,}\S", l) and not re.match(r"^\s*[A-Z_]+:", l))),
        f"{n}: untrusted text never expanded inside a script")
 chk = wfs["check.yml"]
-ok("permissions:\n  contents: read\n" in chk and "write" not in chk.split("jobs:")[0], "check.yml: read-only token")
+head = chk.split("jobs:")[0]
+perms = head.split("permissions:\n", 1)[1].split("concurrency:")[0]
+ok(perms.startswith("  contents: read\n") and ": write" not in perms, "check.yml: read-only token")
 ok(chk.count("actions/checkout@") == chk.count("persist-credentials: false"), "check.yml: checkouts keep no credentials")
-ok("git checkout HEAD^1 -- tools problems" in chk and "git -C pr archive HEAD^1 tools problems Statements" in chk,
+ok("git checkout HEAD^1 -- tools problems" in chk and 'git -C pr archive "$BASE" tools problems Statements' in chk
+   and "git -C pr archive HEAD^1 tools problems Statements" in chk and "git -C pr show HEAD^1:tools/biology_cap.py" in chk,
    "check.yml: checkers and problems come from the base branch")
 ok("base/tools/biology_evidence_check.py" in chk and "base/tools/biology_run.sh" in chk and "BIOLOGY_SANDBOX=docker" in chk,
    "check.yml: evidence checked and re-run in Docker with the base branch's tools")
-ok("lake exe cache get" in chk and "actions/cache@" in chk, "check.yml: Lean packages and Mathlib cache restored")
+ok("lake exe cache get" in chk and "actions/cache/restore@" in chk and "actions/cache@" not in chk and "cache/save@" not in chk,
+   "check.yml: Lean packages, Mathlib and the sandbox image restored, never saved from a pull request")
 ok("group: check-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true" in chk, "check.yml: one group per pull request, superseded runs cancelled")
+ok("guard.py --static-only" in chk and chk.index("guard.py --static-only") < chk.index("  check:\n"), "check.yml: Lean text checks before any Lean install")
+ok(all(f"  {j}:\n    needs: route\n" in chk for j in ("check", "evidence", "tests")), "check.yml: heavy jobs only after the cheap route job")
+ok("tools/biology_cap.py" in chk and "issues?state=open&creator=$AUTHOR" in chk and "pulls?" not in chk, "check.yml: per-author cap from one API call")
 am = wfs["automerge.yml"]
-ok("workflows: [check]" in am and "--match-head-commit" in am and '"reproducible"' in am and "gh workflow run results.yml" in am,
-   "automerge.yml: merges on the green check of this head, evidence only with a reproducible verdict, then starts results.yml")
+amh = am.split("jobs:")[0]
+ok("workflows: [check]" in am and '"reproducible"' in am and "name: merge-ticket" in am and "gh workflow run writer.yml" in am,
+   "automerge.yml: validates the green check of this head, evidence only with a reproducible verdict, hands a ticket to writer.yml")
 ok(re.search(r'v\.get\("head_sha"\) == sha', am) and 'v.get("contract") == "certified"' in am, "automerge.yml: verdict bound to the head and the certified contract")
-rs = wfs["results.yml"]
-ok("[skip ci]" in rs and "tools/biology_results.py --write" in rs and "fetch-depth: 0" in rs, "results.yml: regenerates with history, loop-safe commit")
+ok("contents: read" in amh and "contents: write" not in am and "gh pr merge" not in am and "git push" not in am,
+   "automerge.yml: never writes main itself")
+ok('if st != "added" or prev or on_main(name)' in am and 'on_main(f"evidence/{pid}/{login}-{n}")' in am,
+   "automerge.yml: only a new proof or folder not on main yet (the first valid one wins)")
+wr = wfs["writer.yml"]
+ok("group: main-writer\n  cancel-in-progress: false" in wr and "tools/biology_writer.py" in wr and "fetch-depth: 0" in wr,
+   "writer.yml: the one writer of main, with history")
+writers = [n for n, wf in wfs.items() if re.search(r"contents: write|gh pr merge|git push", wf)]
+ok(writers == ["writer.yml"], f"only writer.yml writes main (got {writers})")
+wtool = open(os.path.join(ROOT, "tools", "biology_writer.py"), encoding="utf-8").read()
+ok("--match-head-commit" in wtool and "[skip ci]" in wtool and "--force" not in wtool and "+refs/heads/{self.branch}\"" not in wtool
+   and '"push", "-q", "origin", f"HEAD:refs/heads/{self.branch}"' in wtool,
+   "biology_writer.py: merges the validated head only; its push is never forced")
+wc = wfs["warm-cache.yml"]
+ok("pull_request" not in wc and "actions/cache/save@" in wc and "lake exe cache get" in wc and "--build-image" in wc,
+   "warm-cache.yml: caches filled on main only")
+key = re.findall(r"key: (lean-v1-[^\n]+)", chk)
+ok(key and set(key) == set(re.findall(r"key: (lean-v1-[^\n]+)", wc)), "check.yml and warm-cache.yml: the same Lean cache key")
+img = 'bio-run-image-v1-$(sha256sum {0}tools/biology_requirements.txt | cut -c1-12)-$(sha256sum {0}tools/biology_run.sh | cut -c1-12)'
+ok(img.format("base/") in chk and img.format("") in wc, "check.yml and warm-cache.yml: the same sandbox image key")
 
 print(f"\n{'FAILED' if FAIL else 'all passed'} ({FAIL} failures)")
 sys.exit(1 if FAIL else 0)

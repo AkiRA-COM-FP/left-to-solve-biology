@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Regenerate results.json from the contributions merged into this repository (run by .github/workflows/results.yml on
-every change to main; anyone can run it on a full clone).
+"""Regenerate results.json from the contributions merged into this repository (run by tools/biology_writer.py in
+.github/workflows/writer.yml after merges to main; anyone can run it on a full clone).
 
     python3 -I tools/biology_results.py [--root DIR] [--write]      prints the new results.json, or writes it
 
@@ -11,7 +11,7 @@ An entry per accepted contribution, in the format the site reads (lib/biology-co
 with "problem", "verify", "outcome", "by", "pr", "date", "summary", plus "path", "commit" and, when the merge commit
 carries them, "agent" and "model". The pull request number is read from the merge commit's subject ("... (#12)"; 0 when
 the change reached main without a pull request), the author from the evidence folder's name or the merge commit's
-"Author: <login>" line (automerge.yml writes it), else its GitHub noreply address.
+"Author: <login>" line (automerge.yml writes it into the merge ticket), else its GitHub noreply address.
 
 Maintainers' edits survive a regeneration: for an entry with the same "path", "signed_off", "summary" and an
 "outcome" the contract allows (e.g. "disproved") are kept, and "by" when it was set by hand. Entries without "path"
@@ -31,7 +31,7 @@ import biology_claim  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 DOC = ("Checked contributions to biology problems (lib/biology-core.ts BiologyResult). Regenerated from main by "
-       "tools/biology_results.py (.github/workflows/results.yml) after every merge; a maintainer may add "
+       "tools/biology_results.py (.github/workflows/writer.yml) after merges; a maintainer may add "
        "\"signed_off\": true or change \"summary\" on an entry, which later runs keep.")
 ALLOWED = {"lean": ["proved", "disproved"], "certified": ["certified"], "reproducible": ["reproduced"], "review": ["reviewed"]}
 PR_RE = re.compile(r"\(#(\d{1,7})\)\s*$")
@@ -45,7 +45,8 @@ def git(root, *args):
 
 
 def commit_of(root, path, added):
-    """(sha, date, subject, body, author email) of the commit that added `path` (the oldest add) or last changed it."""
+    """(sha, date, subject, body, author email) of the commit that added `path` (the oldest add) or last changed it.
+    One `git log` per path: kept as the reference for History (tests compare the two); scan() uses History."""
     fmt = "--format=%H%x00%cs%x00%ae%x00%s%x00%b%x1e"
     args = ["log", fmt] + (["--diff-filter=A"] if added else ["-1"]) + ["--", path]
     out = [c for c in git(root, *args).split("\x1e") if c.strip()]
@@ -53,6 +54,36 @@ def commit_of(root, path, added):
         return None
     sha, date, email, subject, body = (out[-1] if added else out[0]).strip("\n").split("\x00", 4)
     return sha, date, subject, body, email
+
+
+class History:
+    """commit_of() for every contribution from ONE `git log` over proofs/ and evidence/ (newest first, no rename
+    detection, so a file moved into a folder counts as added there, as with commit_of's own pathspec). commit_of()
+    walks the whole history once per path: with 2,000 merged contributions that took minutes, past the workflow's
+    time limit; this takes a second."""
+
+    def __init__(self, root):
+        fmt = "--format=%x1e%H%x00%cs%x00%ae%x00%s%x00%b%x1f"
+        out = git(root, "-c", "core.quotePath=false", "log", fmt, "--name-status", "--no-renames", "--", "proofs", "evidence")
+        self.last = {}   # path -> the newest commit that changed it
+        self.added = {}  # evidence folder "evidence/<id>/<sub>/" -> the oldest commit that added a file in it
+        for chunk in out.split("\x1e"):
+            if "\x1f" not in chunk:
+                continue
+            head, files = chunk.split("\x1f", 1)
+            sha, date, email, subject, body = head.strip("\n").split("\x00", 4)
+            c = (sha, date, subject, body, email)
+            for line in files.splitlines():
+                st, _, path = line.partition("\t")
+                if not path:
+                    continue
+                self.last.setdefault(path, c)
+                parts = path.split("/")
+                if st == "A" and len(parts) >= 4 and parts[0] == "evidence":
+                    self.added["/".join(parts[:3]) + "/"] = c  # older commits come later: the last write is the oldest
+
+    def commit_of(self, path, added):
+        return self.added.get(path) if added else self.last.get(path)
 
 
 def meta(commit):
@@ -92,6 +123,7 @@ def problems(root):
 def scan(root):
     """The entries for every contribution on the checked-out tree, oldest first."""
     probs = problems(root)
+    hist = History(root)
     entries = []
     pdir = os.path.join(root, "proofs")
     for f in sorted(os.listdir(pdir)) if os.path.isdir(pdir) else []:
@@ -100,7 +132,7 @@ def scan(root):
         if not p or p["verify"] != "lean" or not os.path.isfile(os.path.join(root, "Statements", f"{pid}.lean")):
             continue
         path = f"proofs/{f}"
-        c = commit_of(root, path, added=False)
+        c = hist.commit_of(path, added=False)
         if not c:
             continue  # not committed
         m = meta(c)
@@ -125,7 +157,7 @@ def scan(root):
             if v == "review" and "review.md" not in names:
                 continue
             path = f"evidence/{pid}/{sub}/"
-            c = commit_of(root, path, added=True)
+            c = hist.commit_of(path, added=True)
             if not c:
                 continue
             m = meta(c)

@@ -6,9 +6,16 @@
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 run="$here/tools/biology_run.sh"
-if ! unshare -rn true 2>/dev/null; then echo "skip: unshare -rn is not allowed here"; exit 0; fi
 fail=0
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+# --build-image (warm-cache.yml): builds only when the image is missing, prints the tag check.yml's cache key names
+mkdir -p "$t/fakedocker"; printf '#!/bin/sh\necho "$*" >> "%s/docker.log"\n[ "$1 $2" = "image inspect" ] && { [ -e "%s/built" ]; exit $?; }\n[ "$1" = build ] && { cat > /dev/null; touch "%s/built"; }\nexit 0\n' "$t" "$t" "$t" > "$t/fakedocker/docker"
+chmod +x "$t/fakedocker/docker"
+want="lts-biology-run:$(sha256sum "$here/tools/biology_requirements.txt" | cut -c1-12)"
+o1=$(PATH="$t/fakedocker:$PATH" bash "$run" --build-image); o2=$(PATH="$t/fakedocker:$PATH" bash "$run" --build-image)
+if [ "$o1" = "$want" ] && [ "$o2" = "$want" ] && [ "$(grep -c '^build ' "$t/docker.log")" = 1 ]; then echo "ok   --build-image builds once and prints the tag"
+else echo "FAIL --build-image ($o1 / $o2): $(cat "$t/docker.log")"; fail=$((fail + 1)); fi
+if ! unshare -rn true 2>/dev/null; then echo "skip: unshare -rn is not allowed here"; exit $((fail > 0)); fi
 case_dir() { mkdir -p "$t/$1"; printf '%s\n' "$2" > "$t/$1/run.py"; printf '%s\n' "$3" > "$t/$1/claim.json"; echo "$t/$1"; }
 check() {  # name, expected exit status, text the output must contain, folder
   local out status

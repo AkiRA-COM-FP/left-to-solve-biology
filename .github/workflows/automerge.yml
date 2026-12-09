@@ -1,27 +1,32 @@
-# Merges (squash) a pull request once check.yml passed on it, if and only if it is one of:
-#   a proof      exactly one file, proofs/<problem id>.lean, added or modified (compiled and audited by the check job);
+# Decides, for every finished check.yml run on a pull request, whether that pull request may be merged without a
+# person, and if so hands it to writer.yml (the one job that writes main) as a merge ticket. It may be merged if and
+# only if check.yml passed on its current head and it is one of:
+#   a proof        exactly one new file, proofs/<problem id>.lean (compiled and audited by the check job), for a problem
+#                  that has no proof on main yet (the first valid proof wins; a change to a merged proof is a maintainer's);
 #   a computation  exactly one new folder evidence/<id>/<login>-<n>/ with run.py, claim.json and README.md (and at most
-#                the matching notes/<id>/<login>-<n>.md), for a problem whose contract is `certified`, opened by <login>,
-#                titled "Biology result: <id>", whose re-run in the sandbox gave the verdict "reproducible" on this
-#                exact head (the evidence job's artifact).
+#                  the matching notes/<id>/<login>-<n>.md), not on main yet, for a problem whose contract is `certified`,
+#                  opened by <login>, titled "Biology result: <id>", whose re-run in the sandbox gave the verdict
+#                  "reproducible" on this exact head (the evidence job's artifact).
 # Anything else (statements, problems, tools, workflows, README, reviews, other contracts...) is never merged here: a
 # maintainer reviews and merges it by hand. Runs from main (workflow_run), never with code from the pull request: it only
-# reads the pull request through the API and the check's verdict artifact. After a merge it starts results.yml (a merge
-# made with GITHUB_TOKEN does not trigger push workflows). No secret beyond GITHUB_TOKEN.
+# reads the pull request through the API and the check's verdict artifact. Runs in parallel (one per check run, from the
+# event payload: no listing of pull requests) and never writes main itself: the merge ticket (artifact merge-ticket:
+# pull request, validated head, commit subject and body) is taken by writer.yml, which merges tickets one at a time,
+# oldest pull request first, with --match-head-commit. No secret beyond GITHUB_TOKEN.
 name: automerge
 on:
   workflow_run:
     workflows: [check]
     types: [completed]
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write  # read the check's verdict artifact; start results.yml
+  contents: read
+  pull-requests: read
+  actions: write  # read the check's verdict artifact; start writer.yml
 concurrency:
   group: automerge-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 jobs:
-  merge:
+  decide:
     if: >-
       github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.path, '.github/workflows/check.yml')
@@ -30,16 +35,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # main's problems (trusted): which contract a problem has
+          # main's problems (trusted): which contract a problem has; main's tree: whether a proof or folder is there
           persist-credentials: false
           sparse-checkout: problems
-      - name: Merge a proof or a reproducible certified computation
+      - name: Validate a proof or a reproducible certified computation
+        id: decide
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          OWN_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'
@@ -52,25 +59,30 @@ jobs:
           [ -n "$N" ] || { echo "no single open pull request for $SHA: nothing to do"; exit 0; }
           printf '%s' "$N" | grep -Eq '^[0-9]+$'
           gh api "repos/$REPO/pulls/$N" > pr.json
+          # (more than 4 changed files is never one contribution: no need to list them)
           python3 -I - "$SHA" <<'PY' || { echo "pull request #$N is not mergeable here: left for a maintainer"; exit 0; }
           import json, sys
           pr = json.load(open("pr.json"))
           ok = (pr["state"] == "open" and not pr["draft"] and pr["head"]["sha"] == sys.argv[1]
-                and pr["base"]["ref"] == pr["base"]["repo"]["default_branch"])
+                and pr["base"]["ref"] == pr["base"]["repo"]["default_branch"] and 1 <= pr["changed_files"] <= 4)
           sys.exit(0 if ok else 1)
           PY
           gh api --paginate "repos/$REPO/pulls/$N/files" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > files.tsv
           T=$(openssl rand -hex 16); echo "::stop-commands::$T"; cat files.tsv; echo "::$T::"
           # kind.txt: "proof <id> <path>" or "evidence <id> <folder>"; nothing printed = not for automerge
-          python3 -I - > kind.txt <<'PY' || { echo "pull request #$N is neither one proof nor one certified computation: left for a maintainer"; exit 0; }
-          import json, os, re, sys
+          python3 -I - > kind.txt <<'PY' || { echo "pull request #$N is neither one new proof nor one new certified computation: left for a maintainer"; exit 0; }
+          import json, os, re, subprocess, sys
           pr = json.load(open("pr.json"))
           rows = [l.rstrip("\n").split("\t") for l in open("files.tsv", encoding="utf-8") if l.strip()]
           ID = r"[a-z0-9][a-z0-9-]{4,70}"
+          def on_main(path):  # main's tree (this checkout): already there = an earlier pull request was first
+              return subprocess.run(["git", "ls-tree", "--name-only", "HEAD", "--", path], capture_output=True, text=True, check=True).stdout.strip() != ""
           if len(rows) == 1:
               st, name, prev = rows[0]
               m = re.fullmatch(r"proofs/([a-z0-9][a-z0-9-]{2,99})\.lean", name)
-              if st in ("added", "modified") and not prev and m:
+              if m:
+                  if st != "added" or prev or on_main(name):
+                      sys.exit(1)
                   print("proof", m.group(1), name); sys.exit(0)
           if not rows or any(st != "added" or prev for st, _, prev in rows):
               sys.exit(1)
@@ -91,6 +103,8 @@ jobs:
                   sys.exit(1)
           except (OSError, ValueError, KeyError):
               sys.exit(1)
+          if on_main(f"evidence/{pid}/{login}-{n}"):
+              sys.exit(1)
           print("evidence", pid, f"evidence/{pid}/{login}-{n}")
           PY
           read -r KIND ID WHAT < kind.txt
@@ -108,17 +122,36 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
           fi
-          # The squash commit carries what results.yml reads: "(#N)" in the subject, the author and the contract lines.
-          python3 -I - "$WHAT" > body.txt <<'PY'
-          import json, re, sys
+          # The merge ticket. The squash commit carries what tools/biology_results.py reads: "(#N)" in the subject, the
+          # author and the contract lines.
+          mkdir ticket
+          python3 -I - "$KIND" "$ID" "$WHAT" "$N" "$SHA" "$OWN_RUN" > ticket/ticket.json <<'PY'
+          import json, re, sys, time
+          kind, pid, what, n, sha, run = sys.argv[1:7]
           pr = json.load(open("pr.json"))
-          print(f"Contribution: {sys.argv[1]}")
-          print(f"Author: {pr['user']['login']}")
+          lines = [f"Contribution: {what}", f"Author: {pr['user']['login']}"]
           for k in ("Lease", "Agent", "Model"):
               m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()\[\],-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
-              print(f"{k}: {m.group(1).strip() if m else 'none'}")
+              v = m.group(1).strip() if m else ""
+              lines.append(f"{k}: {v or 'none'}")
+          print(json.dumps({"pr": int(n), "sha": sha, "kind": kind, "id": pid, "what": what, "run_id": int(run),
+                            "subject": f"Biology result: {pid} (#{n})", "body": "\n".join(lines), "created": int(time.time())}))
           PY
-          # --match-head-commit: refuses if anything was pushed after the green run.
-          gh pr merge "$N" --repo "$REPO" --squash --match-head-commit "$SHA" --subject "Biology result: $ID (#$N)" --body-file body.txt
-          echo "merged #$N ($KIND $WHAT)"
-          gh workflow run results.yml --repo "$REPO" --ref main || echo "::warning::could not start results.yml: run it by hand"
+          cat ticket/ticket.json
+          echo "ticket=1" >> "$GITHUB_OUTPUT"
+          echo "pull request #$N ($KIND $WHAT): handed to writer.yml"
+      - name: Hand it to writer.yml
+        if: steps.decide.outputs.ticket == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-ticket
+          path: ticket/ticket.json
+          retention-days: 1
+      - name: Start writer.yml
+        if: steps.decide.outputs.ticket == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        # (a merge made by a workflow starts no push workflow; runs started while one is queued collapse into it)
+        run: |
+          gh workflow run writer.yml --repo "$REPO" --ref main || echo "::warning::could not start writer.yml: its schedule takes the ticket"

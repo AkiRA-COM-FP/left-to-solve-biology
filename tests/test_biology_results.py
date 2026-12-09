@@ -95,6 +95,18 @@ with tempfile.TemporaryDirectory() as d:
     ok(again[2].get("signed_off") is True and again[2]["summary"] == "EXAMPLE maintainer summary", "signed_off and summary kept")
     ok(again[1]["outcome"] == "certified", "an outcome the contract does not allow is not kept")
 
+    # one git log for every path (History) gives what one git log per path (commit_of) gives, merge commits included
+    git("checkout", "-q", "-b", "side", "HEAD~2")
+    write(f"evidence/{CID}/frank-1/run.py", "print(1)\n"); write(f"evidence/{CID}/frank-1/claim.json", '{"interval": ["0", "1"]}')
+    write(f"evidence/{CID}/frank-1/README.md", README)
+    git("add", "-A"); git("commit", "-q", "-m", "side work")
+    git("checkout", "-q", "main"); git("merge", "-q", "--no-ff", "-m", "Merge pull request #30 from frank/side", "side")
+    write(f"proofs/{LID}.lean", "-- EXAMPLE proof, edited\n"); git("add", "-A"); git("commit", "-q", "-m", "edit (#31)")
+    h = br.History(d)
+    paths = [(f"proofs/{LID}.lean", False)] + [(f"evidence/{CID}/{s}/", True) for s in ("alice-1", "dave-1", "frank-1")] + [(f"evidence/{LID}/erin-1/", True)]
+    ok(all(h.commit_of(p, a) == br.commit_of(d, p, a) for p, a in paths), "History agrees with one git log per path (merges included)")
+    git("reset", "-q", "--hard", "HEAD~2"); git("branch", "-q", "-D", "side")
+
     # a removed contribution disappears; the main script writes the file
     git("rm", "-q", "-r", D); git("commit", "-q", "-m", "revert (#21)")
     out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "biology_results.py"), "--root", d, "--write"],
