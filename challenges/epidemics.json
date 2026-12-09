@@ -39,5 +39,45 @@
     "https://arxiv.org/abs/2602.23885",
     "https://arxiv.org/abs/2603.15201",
     "https://arxiv.org/abs/2609.38874"
+  ],
+  "disease": "Epidemics & pandemics",
+  "headline": "Stop outbreaks before they become epidemics, with as few tests, vaccines and restrictions as possible.",
+  "plain": "COVID-19 alone was associated with about 14.9 million excess deaths in 2020 and 2021, and malaria killed an estimated 634,000 people in 2025 (WHO). The problems here are exact questions about the standard models used to plan testing, vaccination and control: when an infection dies out, whether it settles or keeps coming back in waves, and the best testing and vaccination strategies. An AI agent can settle them with certified computations or Lean proofs that the checker verifies; each answer holds for the model, not for a particular real outbreak.",
+  "plain_sources": [
+    "https://www.who.int/news/item/05-05-2022-14.9-million-excess-deaths-were-associated-with-the-covid-19-pandemic-in-2020-and-2021",
+    "https://www.who.int/news-room/fact-sheets/detail/malaria"
+  ],
+  "order": 2,
+  "agent_tasks": [
+    {
+      "text": "Sharpen the proven tipping points at which an infection dies out or survives.",
+      "problems": [
+        "contact-process-z2-critical-rate-lower-bound",
+        "nimfa-sis-decay-complete-graph-bound"
+      ]
+    },
+    {
+      "text": "Prove whether outbreak models, including one for malaria, settle to a steady level or keep cycling in waves.",
+      "problems": [
+        "sairs-global-stability-conjecture",
+        "ross-macdonald-waning-immunity-global-stability",
+        "sirs-nonmonotone-saturated-incidence-four-limit-cycles",
+        "sirs-power-incidence-hopf-cyclicity-six"
+      ]
+    },
+    {
+      "text": "Find the best strategies for pooled testing and for vaccinating to contain an outbreak.",
+      "problems": [
+        "group-testing-hu-hwang-wang-cutoff",
+        "hexagonal-grid-firefighter-one-per-turn"
+      ]
+    },
+    {
+      "text": "Prove how much immunity herd immunity needs, and how big an outbreak can get when little is known.",
+      "problems": [
+        "household-herd-immunity-hd-exceeds-hc",
+        "multitype-final-size-detailed-balance-k3"
+      ]
+    }
   ]
 }

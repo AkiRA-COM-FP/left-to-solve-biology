@@ -15,5 +15,6 @@
   "verify": "certified",
   "verify_note": "For a parameter box: run.py outputs the rational box, enclosures of the endemic equilibrium over the box, a uniqueness check, and the Bendixson/Lyapunov certificate; the checker verifies all inequalities uniformly on the box by branch-and-bound with rational interval arithmetic on the absorbing set (within 10 minutes). A counterexample needs an interval-Newton certificate for a periodic orbit at one rational parameter point. The general conjecture needs Lean.",
   "quantity": "parameter region with certified global stability beyond $\\beta_A<\\delta_I$: a union of rational boxes of positive volume inside $\\beta_A\\ge\\delta_I$, $R_0>1$; or a certified periodic orbit with $R_0>1$",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In an epidemic model with vaccination and people who spread the disease without symptoms, prove that whenever the disease persists it always settles to the same steady level, or find parameters where it oscillates instead."
 }

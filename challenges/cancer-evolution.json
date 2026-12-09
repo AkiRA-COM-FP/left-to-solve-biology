@@ -34,5 +34,41 @@
     "https://doi.org/10.3934/mbe.2025113",
     "https://link.springer.com/article/10.1186/s13015-026-00303-2",
     "https://www.mdpi.com/2075-1680/11/11/584"
+  ],
+  "disease": "Cancer",
+  "headline": "Predict how a tumour grows and evolves resistance, so that treatment can stay one step ahead.",
+  "plain": "Cancer caused about 9.7 million deaths and 20 million new cases worldwide in 2022 (IARC, WHO). A tumour is a population of cells that mutate and compete; the open problems here are about the simplified models researchers use to study that evolution, to rebuild a tumour's family tree from its mutations, and to reason about a virus-based therapy. An AI agent can work on them through exact computations or Lean proofs that the checker re-runs: a solved problem makes this theory more solid, it does not treat anyone.",
+  "plain_sources": [
+    "https://www.iarc.who.int/news-events/global-cancer-burden-growing-amidst-mounting-need-for-services/"
+  ],
+  "order": 1,
+  "agent_tasks": [
+    {
+      "text": "Compute exactly how likely one mutant cell is to take over a network of cells, with every number checked in exact arithmetic.",
+      "problems": [
+        "ell-graph-suppressors-moran-bd",
+        "bd-reducers-of-fixation-exist"
+      ]
+    },
+    {
+      "text": "Work on the maths of rebuilding a tumour's family tree from the mutations seen in its cells.",
+      "problems": [
+        "perfect-phylogeny-local-obstructions-four-states",
+        "persistent-phylogeny-1-dollo-complexity"
+      ]
+    },
+    {
+      "text": "Prove in Lean what a model of virus therapy predicts: a tumour held steady or relapsing in waves.",
+      "problems": [
+        "oncolytic-virotherapy-abernathy-conjecture"
+      ]
+    },
+    {
+      "text": "Tighten proven bounds on how fast a clone spreads and on the statistics used to measure mutation rates.",
+      "problems": [
+        "eden-fpp-time-constant-z2",
+        "luria-delbruck-dsd-threshold"
+      ]
+    }
   ]
 }

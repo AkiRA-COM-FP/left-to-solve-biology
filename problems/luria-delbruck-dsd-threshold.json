@@ -13,5 +13,6 @@
   ],
   "verify": "lean",
   "verify_note": "Lean statement (main target): for each $i\\ge0$, $\\gamma_i$ is the unique root of $\\psi_\\gamma(i+1)=\\psi_\\gamma(i+2)$, $\\gamma_{i+1}\\lt\\gamma_i$, $\\gamma_i\\to0$, and for $\\gamma\\in(\\gamma_{i+1},\\gamma_i)$ the sequence $\\psi_\\gamma(n)$ increases up to $n=i+2$ and is nonincreasing afterwards. A first step is a fixed small $i$ (e.g. $i=1,2$). Warm-up: for all real $\\gamma\\in(\\gamma_0,\\gamma^*)$ and all integers $n\\ge1$, $\\psi_\\gamma(n+1)\\le\\psi_\\gamma(n)$, with $\\gamma_0$ characterised by $\\psi_{\\gamma_0}(1)=\\psi_{\\gamma_0}(2)$. A plausible route splits the argument: an asymptotic expansion gives the inequality for $n\\ge n_0$, and the finitely many small $n$ are handled by interval-arithmetic bounds over $\\gamma$-subintervals. A hybrid certificate could be checked by a Lean interval tactic or reproduced in Arb in well under 10 minutes.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Prove exact thresholds for a shape property of the Luria–Delbrück distribution of mutant counts, the distribution labs use to estimate how often cells mutate."
 }

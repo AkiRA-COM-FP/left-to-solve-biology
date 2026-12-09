@@ -15,5 +15,6 @@
   "verify": "certified",
   "verify_note": "For a counterexample, the checker verifies the cycle: consecutive states differ in one coordinate i with f_i(x) ≠ x_i, and every state on it has Hamming distance exactly 1 to f(x). It then checks all 2^n local graphs for negative cycles with a signed two-colouring per strongly connected component, which is fast for n ≤ 20. Exhaustive partial results need an enumeration modulo signed-digraph isomorphism, or a SAT encoding with a re-checked LRAT proof.",
   "quantity": "Yes/no; partial: n_0 = the largest dimension certified for all and-nets.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Decide whether every simple on/off gene network (an and-net) that can get trapped in a repeating cycle must contain a local negative feedback loop, or build one that does not."
 }

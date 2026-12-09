@@ -13,5 +13,6 @@
   ],
   "verify": "lean",
   "verify_note": "Proof: Lean 4 statement over Matrix (Fin N) (Fin N) ℝ with the ODE solution given via Mathlib's ODE existence/uniqueness; expected to be hard. Counterexample: certified computation; run.py gives G, tau, V(0), t0 and a rational-interval Taylor/Lohner enclosure; the checker re-verifies tau·λ1 ≤ 1 via an exact rational certificate (e.g. a positive vector x with A x ≤ x/tau) and the enclosure in exact arithmetic.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In a standard network model of an infection people can catch again, prove that at the epidemic threshold no contact network makes the infection fade more slowly than the one where everyone meets everyone, or find one that does."
 }

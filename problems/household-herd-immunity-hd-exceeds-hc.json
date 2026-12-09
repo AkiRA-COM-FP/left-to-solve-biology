@@ -13,5 +13,6 @@
   ],
   "verify": "lean",
   "verify_note": "Lean statement: for n=4 (then general n), T_I ~ Exp(1) so phi(theta)=1/(1+theta), define mu_n, h_C and tilde h_D as real functions of (lambda_L, lambda_G) as above and prove tilde h_D > h_C whenever R_* > 1. h_C is algebraic in (λ_L, λ_G) for Exp(1) periods, but h̃_D involves the household final-size distribution after a first epidemic with a transcendental (exponential) global final-size equation in κ̂. A proof for n=4 is a two-parameter inequality between an algebraic and a transcendental function. That is feasible with interval branch-and-bound on a compactified domain plus asymptotic arguments at the boundary, but not with polyrith alone.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In the standard household model of epidemics, prove that for every household size of 4 or more, herd immunity reached through infection needs more immune people than herd immunity reached by random vaccination."
 }

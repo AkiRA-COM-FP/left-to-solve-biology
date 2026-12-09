@@ -14,5 +14,6 @@
   ],
   "verify": "lean",
   "verify_note": "Negative direction (the conjecture) needs Lean: define the hexagonal grid on Z^2 coordinates, the game, and prove no strategy reaches a contained state. Positive direction is a certified computation: run.py outputs the protection sequence; the checker simulates the process exactly and confirms that after the last turn every boundary neighbour of the burnt set is protected. Partial progress worth recording: a Lean proof that one firefighter cannot contain the fire within the first T turns for large explicit T, or a strategy beating the 2/3 surviving rate.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "On an endless honeycomb network where an infection spreads to every unprotected neighbour each turn and one place can be vaccinated per turn, decide whether the outbreak can always be stopped."
 }

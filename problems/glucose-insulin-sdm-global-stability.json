@@ -15,5 +15,6 @@
   ],
   "verify": "lean",
   "verify_note": "Lean: a Lyapunov-Krasovskii or monotone-systems argument formalised for this 2D delay system (heavy but finite). Certified fallback, which is a genuine partial result: for each of subjects 7 and 27 at their fitted delays, a certificate that a delay-dependent LMI/Lyapunov-Krasovskii condition holds, checked by interval evaluation of eigenvalues of a few small matrices: seconds per subject.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Prove that a standard model of how blood sugar and insulin act on each other, with the delay in insulin release, always returns to its resting level for the fitted parameters of two real patients."
 }

@@ -16,5 +16,6 @@
   "verify": "certified",
   "verify_note": "Disproof: the submission gives rational κ and, for each orbit, a rational point on a rational affine transversal, a box radius and a period interval. The checker re-runs a validated ODE integrator (interval/Taylor-model arithmetic with outward rounding). A Krawczyk test proves a unique fixed point of the return map in each box, and the boxes must be disjoint in phase space; at least two orbits are required. Partial uniqueness on a parameter box needs an interval enclosure of the return map on a section through the trapping annulus, uniform over the box, and a certified bound |P'| ≤ 1-ε for an explicit ε > 0, or an equivalent argument. A Lean proof is needed for the full statement.",
   "quantity": "Maximum number of periodic orbits for κ1−κ4>κ3+κ5 (conjectured 1). Disproof = certified rational instance with ≥2.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Prove that the Wilhelm–Heinrich network, the smallest chemical oscillator of its kind, has exactly one repeating cycle whenever it oscillates, or find parameters with two."
 }
