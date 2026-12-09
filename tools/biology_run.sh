@@ -56,9 +56,13 @@ start=$(date +%s)
 case "$mode" in
   docker)
     build_image || { echo "error: could not build the sandbox image"; exit 2; }
-    capped timeout --kill-after=10 "$((limit + 30))" docker run --rm --network none --cpus 1 --memory 2g --memory-swap 2g --pids-limit 128 \
+    # A named container, removed on exit whatever happens: stopping the docker client (the outer timeout) does not stop
+    # the container, and a program that ignores SIGTERM is killed 5 s after its time limit (timeout -k).
+    name="lts-bio-run-$$-$RANDOM"
+    trap 'docker rm -f "$name" >/dev/null 2>&1; rm -rf "$work"' EXIT
+    capped timeout --kill-after=10 "$((limit + 30))" docker run --rm --name "$name" --network none --cpus 1 --memory 2g --memory-swap 2g --pids-limit 128 \
       --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges \
-      -v "$work/run.py:/work/run.py:ro" -w /work "$image" timeout "$limit" python -I run.py
+      -v "$work/run.py:/work/run.py:ro" -w /work "$image" timeout -k 5 "$limit" python -I run.py
     status=$?;;
   unshare)
     (cd "$work" && capped timeout "$limit" unshare -rn python3 -I run.py)
