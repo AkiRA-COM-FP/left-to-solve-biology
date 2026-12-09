@@ -90,6 +90,9 @@ ok(any("named after you" in e for e in ev.check(f1e, "alice", pid, rd1e)), "a no
 f2, rd2 = files({f"{D}/run.py": "import socket\n", f"{D}/claim.json": '{"interval": [0, 1]}', f"{D}/README.md": "short"})
 e = ev.check(f2, "alice", pid, rd2)
 ok(any("socket" in x for x in e) and any("claim.json" in x for x in e) and any("too short" in x for x in e), "certified: network import, float claim and short README refused")
+SKEL = f"# {pid}: the run\n\nProblem: https://example.org/p\n\nReplace this text (at least 200 characters): what run.py computes, the method, and why its output is a\nrigorous enclosure of the quantity (interval arithmetic, error bounds, every approximation accounted for),\nthe parameters and the expected run time. The person who reads run.py starts here.\n"
+fs, rds = files(dict(GOOD, **{f"{D}/README.md": SKEL}))
+ok(any("skeleton" in x for x in ev.check(fs, "alice", pid, rds)), "certified: the skeleton README placeholder is refused")
 f3, rd3 = files(dict(GOOD, **{f"{D}/data.bin": "x"}))
 ok(any("unexpected files" in x for x in ev.check(f3, "alice", pid, rd3)), "certified: extra files refused")
 f3b, rd3b = files({k: v for k, v in GOOD.items() if not k.endswith("README.md")})

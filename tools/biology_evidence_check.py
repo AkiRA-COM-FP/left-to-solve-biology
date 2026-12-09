@@ -43,6 +43,9 @@ LEAN_FORBIDDEN = re.compile(r"\bsorry\b|^\s*axiom\b|\bnative_decide\b|^\s*#eval\
 LEAN_FORBIDDEN_STATEMENT = re.compile(r"^\s*axiom\b|\bnative_decide\b|^\s*#eval\b|\bimplemented_by\b|\bextern\b", re.M)
 NOTE_RE = re.compile(r"^notes/([a-z0-9][a-z0-9-]{4,70})/([A-Za-z0-9-]+)-(\d+)\.md$")
 HTML_RE = re.compile(r"<\s*/?\s*(script|iframe|object|embed|style)", re.I)
+# The placeholder of the README.md / review.md skeleton that tools/oma.sh next writes ("Replace this text (at least 200
+# characters): ..."): long enough on its own to pass the length rule, so a file that still holds it is refused.
+SKELETON_RE = re.compile(r"Replace\s+this\s+text\s*\(\s*at\s+least\s+200\s+characters\s*\)", re.I)
 
 
 def load_problem(pid, directory=None):
@@ -168,6 +171,8 @@ def check(files, author, pid, read=None, problem=None, statements_root=ROOT):
     for n in ("README.md", "review.md"):
         if n in by_name and len(by_name[n].strip()) < 200:
             errs.append(f"{n}: too short to be read and checked (at least 200 characters)")
+        if n in by_name and SKELETON_RE.search(by_name[n]):
+            errs.append(f"{n}: still holds the skeleton's placeholder (\"Replace this text ...\"): write your own text in its place")
         if n in by_name and HTML_RE.search(by_name[n]):
             errs.append(f"{n}: no HTML scripts or embeds")
     return errs
