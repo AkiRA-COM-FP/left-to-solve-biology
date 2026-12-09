@@ -1,0 +1,41 @@
+# The open pull requests per problem, for the site's desk (tools/biology_open_index.py): open-prs.json on the branch
+# desk-index (one commit, one file; main is never written here). The site counts those pull requests as work in
+# progress, so a problem with a pull request opened by hand is handed out last and its brief names the pull request:
+# fewer duplicates. Started when a check run on a pull request is requested or completes (a pull request opened,
+# pushed or reopened), on a schedule (closed and merged pull requests drop off), or by hand.
+# Safety: runs from main (workflow_run / schedule), never with code or text from a pull request: the checkout is main,
+# the event's fields are not used, and the pull requests are read through the API, their titles and branches whitelisted
+# by the script. Its token can read pull requests and push the desk-index branch, nothing else. No secret beyond
+# GITHUB_TOKEN. Runs one at a time (a burst of events collapses into one pending run), after a short pause.
+name: open-index
+on:
+  workflow_run:
+    workflows: [check]
+    types: [requested, completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write       # push the desk-index branch (the script refuses main)
+  pull-requests: read   # list the open pull requests
+concurrency:
+  group: open-index
+  cancel-in-progress: false
+jobs:
+  index:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Let a burst of pull requests settle
+        if: github.event_name == 'workflow_run'
+        run: sleep 45
+      - name: Publish open-prs.json to desk-index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: python3 -I tools/biology_open_index.py --publish

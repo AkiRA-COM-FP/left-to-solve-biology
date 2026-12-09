@@ -164,7 +164,14 @@ wr = wfs["writer.yml"]
 ok("group: main-writer\n  cancel-in-progress: false" in wr and "tools/biology_writer.py" in wr and "fetch-depth: 0" in wr,
    "writer.yml: the one writer of main, with history")
 writers = [n for n, wf in wfs.items() if re.search(r"contents: write|gh pr merge|git push", wf)]
-ok(writers == ["writer.yml"], f"only writer.yml writes main (got {writers})")
+ok(writers == ["open-index.yml", "writer.yml"], f"only writer.yml writes main; open-index.yml its own branch (got {writers})")
+oi = wfs["open-index.yml"]
+otool = open(os.path.join(ROOT, "tools", "biology_open_index.py"), encoding="utf-8").read()
+ok("gh pr merge" not in oi and "git push" not in oi and "python3 -I tools/biology_open_index.py --publish" in oi and "pull-requests: read" in oi
+   and "ref: main" in oi and "workflow_run.event == 'pull_request'" in oi and "group: open-index\n  cancel-in-progress: false" in oi,
+   "open-index.yml: from main, reads pull requests, publishes through the script only")
+ok('if branch in ("main", "master")' in otool and 'f"{commit}:refs/heads/{branch}"' in otool and otool.count('"push"') == 1
+   and 'default="desk-index"' in otool, "biology_open_index.py: pushes its own branch (desk-index), refuses main")
 wtool = open(os.path.join(ROOT, "tools", "biology_writer.py"), encoding="utf-8").read()
 ok("--match-head-commit" in wtool and "[skip ci]" in wtool and "--force" not in wtool and "+refs/heads/{self.branch}\"" not in wtool
    and '"push", "-q", "origin", f"HEAD:refs/heads/{self.branch}"' in wtool,
