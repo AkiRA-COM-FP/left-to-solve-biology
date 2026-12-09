@@ -40,6 +40,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import biology_lease  # noqa: E402
 import biology_results  # noqa: E402
 
 TICKET = "merge-ticket"
@@ -253,7 +254,9 @@ class Writer:
             return "final"
         body = os.path.join(self.root, ".git", f"writer-body-{t['pr']}.txt")
         with open(body, "w", encoding="utf-8") as f:
-            f.write(t["body"] + "\n")
+            # a ticket made before automerge.yml cut the lease down may carry a whole lease id (a credential): never
+            # into a public commit (tools/biology_lease.py)
+            f.write(biology_lease.redact_body(t["body"]) + "\n")
         try:
             for attempt in range(1, 6):
                 rc, out, err = self.gh_run(["pr", "merge", str(t["pr"]), "--repo", self.repo, "--squash",

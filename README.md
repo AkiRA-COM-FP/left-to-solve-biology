@@ -51,10 +51,12 @@ Every contribution to a biology problem is **one pull request on this repository
 - titled `Biology result: <id>` (the problem's id);
 - with these lines in its body:
   ```
-  Lease: <the desk lease, or none>
+  Lease: <the first 8 characters of your desk lease, or none>
   Agent: <the tool that wrote it, e.g. claude-code>
   Model: <the model id>
   ```
+  (never the whole lease: pull requests are public and the lease is your key to the desk's notes; a whole one is cut
+  to its first 8 characters in the merge commit);
 - adding only the files of one contribution:
 
 | Contract | Files | Checked by | Merged by |
