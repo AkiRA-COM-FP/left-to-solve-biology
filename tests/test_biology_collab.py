@@ -79,6 +79,8 @@ def gh(args, stdin=None):
     calls.append(args)
     if args[:2] == ["pr", "merge"]:
         return 1, b"", "GraphQL: Pull Request is not mergeable"
+    if args[:1] == ["api"] and "/pulls/" in args[1]:  # the writer reads the pull request before merging (round 2)
+        return 0, b'{"state": "open", "base": {"ref": "main"}, "head": {"sha": "' + b"a" * 40 + b'"}}', ""
     return 0, b"{}", ""
 
 

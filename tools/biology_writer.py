@@ -111,15 +111,27 @@ def should_publish(now, last_merge, last_publish, quiet, max_delay):
     return last_publish is None or now - last_publish >= max_delay
 
 
+def listing_trusted(artifact, repo_id):
+    """'' when an artifact listing entry may hold a ticket (a live merge-ticket from a run on this repository's main),
+    else why not. Decided from the listing alone, before anything is downloaded: once the repository is public, any fork's
+    pull request run can upload artifacts named merge-ticket, and downloading each one would let a flood of them use up
+    the run's API budget."""
+    wr = artifact.get("workflow_run") or {}
+    if artifact.get("name") != TICKET or artifact.get("expired"):
+        return "not a live ticket"
+    if (wr.get("head_branch") != "main" or str(wr.get("repository_id")) != str(repo_id)
+            or str(wr.get("head_repository_id")) != str(repo_id)):
+        return "not from a run on this repository's main"
+    return ""
+
+
 def parse_ticket(artifact, data, repo_id, now, max_age):
     """The ticket of an artifact listing entry and its zip bytes, or (None, reason). Never trusts a ticket that does not
     come from a run of this repository's main, or that names another run."""
     wr = artifact.get("workflow_run") or {}
-    if artifact.get("name") != TICKET or artifact.get("expired"):
-        return None, "not a live ticket"
-    if (wr.get("head_branch") != "main" or str(wr.get("repository_id")) != str(repo_id)
-            or str(wr.get("head_repository_id")) != str(repo_id)):
-        return None, "not from a run on this repository's main"
+    why = listing_trusted(artifact, repo_id)
+    if why:
+        return None, why
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             info = z.getinfo("ticket.json")
@@ -210,8 +222,8 @@ class Writer:
                 break
         now, best = self.clock(), {}
         for a in arts:
-            if a.get("name") != TICKET or a.get("expired"):
-                continue
+            if listing_trusted(a, self.repo_id):
+                continue  # a fork's artifact (or an expired one): never downloaded, never deleted
             rc, data, err = self.gh_run(["api", f"repos/{self.repo}/actions/artifacts/{int(a['id'])}/zip"])
             if rc:
                 self.log(f"could not read ticket {a.get('id')}: {err.strip()[:200]}")
@@ -251,6 +263,24 @@ class Writer:
         if self.on_main(t["what"]):
             self.log(f"#{t['pr']}: {t['what']} is already on main (an earlier pull request was first): left as it is")
             self.status(t["sha"], "failure", f"superseded: {t['what']} is already on main (an earlier pull request was first)")
+            return "final"
+        # The pull request as it is now: still open, still at the validated head and still against main. --match-head-commit
+        # covers the head only; an author can retarget a pull request to another branch after its validation (any branch
+        # of this repository: desk-index, a maintainer's work branch), and `gh pr merge` would merge it there.
+        rc, out, err = self.gh_run(["api", f"repos/{self.repo}/pulls/{int(t['pr'])}"])
+        if rc:
+            self.log(f"#{t['pr']}: could not read the pull request: {err.strip()[:200]}")
+            return "later"
+        try:
+            pr = json.loads(out or b"{}")
+            state, base, head = pr.get("state"), (pr.get("base") or {}).get("ref"), (pr.get("head") or {}).get("sha")
+        except (ValueError, AttributeError):
+            state = base = head = None
+        if state != "open" or base != self.branch or head != t["sha"]:
+            why = (f"not merged: the pull request is {state or 'unreadable'}, against {base or '?'}, at "
+                   f"{(head or '?')[:12]} (validated: open, against {self.branch}, at {t['sha'][:12]})")
+            self.log(f"#{t['pr']}: {why}")
+            self.status(t["sha"], "failure", why)
             return "final"
         body = os.path.join(self.root, ".git", f"writer-body-{t['pr']}.txt")
         with open(body, "w", encoding="utf-8") as f:
