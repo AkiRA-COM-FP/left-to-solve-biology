@@ -35,8 +35,9 @@ DOC = ("Checked contributions to biology problems (lib/biology-core.ts BiologyRe
        "\"signed_off\": true or change \"summary\" on an entry, which later runs keep.")
 ALLOWED = {"lean": ["proved", "disproved"], "certified": ["certified"], "reproducible": ["reproduced"], "review": ["reviewed"]}
 PR_RE = re.compile(r"\(#(\d{1,7})\)\s*$")
-TRAILER_RE = re.compile(r"^(Author|Agent|Model):[ \t]*(\S[^\r\n]{0,119})$", re.M)
+TRAILER_RE = re.compile(r"^(Author|Agent|Model|Builds-on):[ \t]*(\S[^\r\n]{0,119})$", re.M)
 NOREPLY_RE = re.compile(r"^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))@users\.noreply\.github\.com$")
+BUILDS_ON_RE = re.compile(r"#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4}")
 SAFE_RE = re.compile(r"^[A-Za-z0-9 ._:/@+()\[\],-]{1,120}$")
 
 
@@ -99,6 +100,10 @@ def meta(commit):
     for k in ("agent", "model"):
         if k in tr and SAFE_RE.fullmatch(tr[k]) and not biology_check.BAD_RE.search(tr[k]):
             out[k] = tr[k]
+    # credit for building on someone else's work: the pull requests (#12) or contributions (alice-1) it names
+    refs = BUILDS_ON_RE.findall(tr.get("builds-on", ""))[:8]
+    if refs:
+        out["builds_on"] = refs
     return out
 
 
@@ -177,7 +182,7 @@ def scan(root):
             entries.append((e, m))
     out = []
     for e, m in entries:
-        for k in ("agent", "model"):
+        for k in ("agent", "model", "builds_on"):
             if k in m:
                 e[k] = m[k]
         out.append(e)

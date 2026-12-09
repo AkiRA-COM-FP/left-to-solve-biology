@@ -45,7 +45,8 @@ import biology_results  # noqa: E402
 TICKET = "merge-ticket"
 ID = r"[a-z0-9][a-z0-9-]{2,99}"
 WHAT_RE = re.compile(rf"(proofs/{ID}\.lean|evidence/{ID}/[A-Za-z0-9-]+-[0-9]+)")
-BODY_LINE_RE = re.compile(r"(Contribution|Author|Lease|Agent|Model): [A-Za-z0-9 ._:/@+()\[\],-]{1,120}")
+BODY_LINE_RE = re.compile(r"(Contribution|Author|Lease|Agent|Model): [A-Za-z0-9 ._:/@+()\[\],-]{1,120}"
+                          r"|Builds-on: (?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})(?:, (?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})){0,7}")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 COMMIT_MSG = "results.json: regenerated from main [skip ci]"
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
@@ -236,10 +237,19 @@ class Writer:
         if rc:
             self.log(f"could not delete ticket {artifact_id}: {err.strip()[:200]}")
 
+    def status(self, sha, state, description):
+        """The writer's decision as commit status biology/writer on the pull request's head: what an agent reads (gh api
+        repos/<repo>/commits/<sha>/status) instead of guessing from a pull request left open. Never fails the run."""
+        rc, _, err = self.gh_run(["api", "-X", "POST", f"repos/{self.repo}/statuses/{sha}", "-f", f"state={state}",
+                                  "-f", "context=biology/writer", "-f", f"description={description[:139]}"])
+        if rc:
+            self.log(f"could not set the commit status on {sha[:12]}: {err.strip()[:200]}")
+
     def merge(self, t):
         """merged / final / later"""
         if self.on_main(t["what"]):
             self.log(f"#{t['pr']}: {t['what']} is already on main (an earlier pull request was first): left as it is")
+            self.status(t["sha"], "failure", f"superseded: {t['what']} is already on main (an earlier pull request was first)")
             return "final"
         body = os.path.join(self.root, ".git", f"writer-body-{t['pr']}.txt")
         with open(body, "w", encoding="utf-8") as f:
@@ -253,6 +263,9 @@ class Writer:
                 text = (out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out)) + "\n" + err
                 kind = merge_refusal(text)
                 self.log(f"#{t['pr']}: merge refused ({kind}, attempt {attempt}): {text.strip()[:300]}")
+                if kind == "final":
+                    self.status(t["sha"], "failure", "GitHub refused the merge (closed, draft, conflict or pushed since): "
+                                + re.sub(r"\s+", " ", text.strip())[:60])
                 if kind != "retry":
                     return kind
                 self.sleep(min(60, 4 * 2 ** attempt) + random.uniform(0, 3))
@@ -272,6 +285,7 @@ class Writer:
                 n += 1
                 self.merged.append(t["pr"])
                 self.log(f"merged #{t['pr']} ({t['kind']} {t['what']})")
+                self.status(t["sha"], "success", f"merged into main: {t['what']}")
                 self.delete(t["artifact_id"])
                 self.fetch()
             elif r == "final":

@@ -22,6 +22,7 @@ permissions:
   contents: read
   pull-requests: read
   actions: write  # read the check's verdict artifact; start writer.yml
+  statuses: write # the decision, as commit status biology/automerge on the head (machine-readable for agents)
 concurrency:
   group: automerge-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
@@ -37,7 +38,9 @@ jobs:
         with:
           # main's problems (trusted): which contract a problem has; main's tree: whether a proof or folder is there
           persist-credentials: false
-          sparse-checkout: problems
+          sparse-checkout: |
+            problems
+            tools
       - name: Validate a proof or a reproducible certified computation
         id: decide
         env:
@@ -57,10 +60,11 @@ jobs:
             N=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.state == "open")] | if length == 1 then .[0].number else "" end')
           fi
           [ -n "$N" ] || { echo "no single open pull request for $SHA: nothing to do"; exit 0; }
+          echo "$N" > pr_number.txt
           printf '%s' "$N" | grep -Eq '^[0-9]+$'
           gh api "repos/$REPO/pulls/$N" > pr.json
           # (more than 4 changed files is never one contribution: no need to list them)
-          python3 -I - "$SHA" <<'PY' || { echo "pull request #$N is not mergeable here: left for a maintainer"; exit 0; }
+          python3 -I - "$SHA" <<'PY' || { echo "pull request #$N is not mergeable here: left for a maintainer"; echo "not open, a draft, pushed since the check, not against main, or more than 4 files" > decision.txt; exit 0; }
           import json, sys
           pr = json.load(open("pr.json"))
           ok = (pr["state"] == "open" and not pr["draft"] and pr["head"]["sha"] == sys.argv[1]
@@ -70,48 +74,58 @@ jobs:
           gh api --paginate "repos/$REPO/pulls/$N/files" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > files.tsv
           T=$(openssl rand -hex 16); echo "::stop-commands::$T"; cat files.tsv; echo "::$T::"
           # kind.txt: "proof <id> <path>" or "evidence <id> <folder>"; nothing printed = not for automerge
-          python3 -I - > kind.txt <<'PY' || { echo "pull request #$N is neither one new proof nor one new certified computation: left for a maintainer"; exit 0; }
+          python3 -I - > kind.txt <<'PY' || { echo "pull request #$N is neither one new proof nor one new certified computation: left for a maintainer"; [ -s decision.txt ] || echo "not one new proofs/<id>.lean nor one new evidence/<id>/<login>-<n>/ folder" > decision.txt; exit 0; }
           import json, os, re, subprocess, sys
           pr = json.load(open("pr.json"))
           rows = [l.rstrip("\n").split("\t") for l in open("files.tsv", encoding="utf-8") if l.strip()]
           ID = r"[a-z0-9][a-z0-9-]{4,70}"
           def on_main(path):  # main's tree (this checkout): already there = an earlier pull request was first
               return subprocess.run(["git", "ls-tree", "--name-only", "HEAD", "--", path], capture_output=True, text=True, check=True).stdout.strip() != ""
+          sys.path.insert(0, "tools")
+          import biology_title
+          def no(why):  # the reason goes to the commit status (biology/automerge) the agent reads
+              open("decision.txt", "w").write(why[:130]); sys.exit(1)
           if len(rows) == 1:
               st, name, prev = rows[0]
               m = re.fullmatch(r"proofs/([a-z0-9][a-z0-9-]{2,99})\.lean", name)
               if m:
-                  if st != "added" or prev or on_main(name):
-                      sys.exit(1)
+                  if st != "added" or prev:
+                      no("changes a merged proof: a maintainer reviews this")
+                  if on_main(name):
+                      no(f"{name} is already on main (an earlier pull request was first): superseded")
                   print("proof", m.group(1), name); sys.exit(0)
           if not rows or any(st != "added" or prev for st, _, prev in rows):
-              sys.exit(1)
+              no("a contribution only adds files")
           names = [n for _, n, _ in rows]
           ev = [re.fullmatch(rf"evidence/({ID})/([A-Za-z0-9-]+)-(\d+)/(run\.py|claim\.json|README\.md)", n) for n in names]
           notes = [re.fullmatch(rf"notes/({ID})/([A-Za-z0-9-]+)-(\d+)\.md", n) for n in names]
           files = [m for m in ev if m]
           if len(files) != 3 or len(files) + sum(1 for m in notes if m) != len(names) or len(names) > 4:
-              sys.exit(1)
+              no("needs exactly run.py, claim.json, README.md in one evidence/<id>/<login>-<n>/ (and at most its note)")
           keys = {m.groups()[:3] for m in files} | {m.groups() for m in notes if m}
           if len(keys) != 1 or {m.group(4) for m in files} != {"run.py", "claim.json", "README.md"}:
-              sys.exit(1)
+              no("the evidence folder and the note must share one <id>/<login>-<n>")
           pid, login, n = keys.pop()
-          if login.lower() != pr["user"]["login"].lower() or pr["title"].strip() != f"Biology result: {pid}":
-              sys.exit(1)
+          if login.lower() != pr["user"]["login"].lower():
+              no(f"the folder must be evidence/{pid}/{pr['user']['login']}-<n>/ (your login)")
+          # the title is tolerant (tools/biology_title.py): only one naming another problem is refused
+          _, _, err = biology_title.resolve(pr["title"], names)
+          if err:
+              no(err)
           try:
               if json.load(open(os.path.join("problems", f"{pid}.json"), encoding="utf-8"))["verify"] != "certified":
-                  sys.exit(1)
+                  no(f"{pid} is not a certified problem: a maintainer reviews this")
           except (OSError, ValueError, KeyError):
-              sys.exit(1)
+              no(f"no problems/{pid}.json on main")
           if on_main(f"evidence/{pid}/{login}-{n}"):
-              sys.exit(1)
+              no(f"evidence/{pid}/{login}-{n} is already on main: use the next <n>")
           print("evidence", pid, f"evidence/{pid}/{login}-{n}")
           PY
           read -r KIND ID WHAT < kind.txt
           if [ "$KIND" = evidence ]; then
             # the evidence job's verdict for this exact head (written by the base branch's tools, never by the program)
-            gh run download "$RUN_ID" --repo "$REPO" -n evidence-verdict -D verdict || { echo "no verdict for run $RUN_ID: left for a maintainer"; exit 0; }
-            python3 -I - "$SHA" "$ID" "$WHAT" <<'PY' || { echo "verdict is not 'reproducible' for this head: left for a maintainer"; exit 0; }
+            gh run download "$RUN_ID" --repo "$REPO" -n evidence-verdict -D verdict || { echo "no verdict for run $RUN_ID: left for a maintainer"; echo "no sandbox verdict for this run: re-run the check" > decision.txt; exit 0; }
+            python3 -I - "$SHA" "$ID" "$WHAT" <<'PY' || { echo "verdict is not 'reproducible' for this head: left for a maintainer"; echo "the sandbox verdict for this head is not reproducible (see the check's evidence job)" > decision.txt; exit 0; }
           import json, sys
           sha, pid, folder = sys.argv[1:4]
           pr = json.load(open("pr.json"))
@@ -134,6 +148,11 @@ jobs:
               m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()\[\],-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
               v = m.group(1).strip() if m else ""
               lines.append(f"{k}: {v or 'none'}")
+          # credit: the pull requests (#12) or contributions (alice-1) this one builds on, whitelisted one by one
+          m = re.search(r"^Builds-on:[ \t]*([^\r\n]{1,300})$", pr.get("body") or "", re.M | re.I)
+          refs = re.findall(r"#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4}", m.group(1))[:8] if m else []
+          if refs:
+              lines.append(f"Builds-on: {', '.join(refs)}")
           print(json.dumps({"pr": int(n), "sha": sha, "kind": kind, "id": pid, "what": what, "run_id": int(run),
                             "subject": f"Biology result: {pid} (#{n})", "body": "\n".join(lines), "created": int(time.time())}))
           PY
@@ -155,3 +174,21 @@ jobs:
         # (a merge made by a workflow starts no push workflow; runs started while one is queued collapse into it)
         run: |
           gh workflow run writer.yml --repo "$REPO" --ref main || echo "::warning::could not start writer.yml: its schedule takes the ticket"
+      - name: Tell the agent (commit status biology/automerge on the head)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          TICKET: ${{ steps.decide.outputs.ticket }}
+          OUTCOME: ${{ steps.decide.outcome }}
+        # success: handed to writer.yml (it merges, oldest first); pending: left for a maintainer, with the reason.
+        # Read it with: gh api repos/<repo>/commits/<head sha>/status, or tools/oma.sh status in the site repository.
+        run: |
+          [ -s pr_number.txt ] || exit 0
+          if [ "$TICKET" = 1 ]; then STATE=success; DESC="queued for merge by writer.yml"
+          elif [ "$OUTCOME" != success ]; then STATE=error; DESC="automerge failed to decide; a maintainer will look"
+          else STATE=pending; DESC="left for a maintainer: $(head -c 115 decision.txt 2>/dev/null || echo 'not an automatic contribution')"; fi
+          gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context=biology/automerge \
+            -f description="$(printf '%s' "$DESC" | tr -d '\r\n' | head -c 139)" >/dev/null \
+            || echo "::warning::could not set the commit status"

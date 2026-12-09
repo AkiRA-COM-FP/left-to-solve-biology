@@ -158,7 +158,7 @@ ok("workflows: [check]" in am and '"reproducible"' in am and "name: merge-ticket
 ok(re.search(r'v\.get\("head_sha"\) == sha', am) and 'v.get("contract") == "certified"' in am, "automerge.yml: verdict bound to the head and the certified contract")
 ok("contents: read" in amh and "contents: write" not in am and "gh pr merge" not in am and "git push" not in am,
    "automerge.yml: never writes main itself")
-ok('if st != "added" or prev or on_main(name)' in am and 'on_main(f"evidence/{pid}/{login}-{n}")' in am,
+ok('if st != "added" or prev:' in am and 'if on_main(name):' in am and 'on_main(f"evidence/{pid}/{login}-{n}")' in am,
    "automerge.yml: only a new proof or folder not on main yet (the first valid one wins)")
 wr = wfs["writer.yml"]
 ok("group: main-writer\n  cancel-in-progress: false" in wr and "tools/biology_writer.py" in wr and "fetch-depth: 0" in wr,

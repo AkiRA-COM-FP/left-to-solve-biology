@@ -130,10 +130,11 @@ jobs:
           if [ "$EVENT" != pull_request ] || ! cut -f2 changes.txt | grep -Eq '^(evidence|notes)/'; then
             echo "No evidence/ or notes/ file: nothing to re-run here."; echo "evidence=none" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          # the problem id from the title, strictly whitelisted (it is attacker-controlled)
-          ID=$(printf '%s' "$TITLE" | sed -n 's/^Biology result: *\([a-z0-9][a-z0-9-]\{4,70\}\) *$/\1/p')
-          [ -n "$ID" ] || { echo "::error::the title must be 'Biology result: <problem id>'"; exit 1; }
-          [ -f "base/problems/$ID.json" ] || { echo "::error::no problems/<id>.json for the id in the title"; exit 1; }
+          # the problem id from the paths (the title is for people: tolerant, tools/biology_title.py), whitelisted there
+          # (it is attacker-controlled); on failure the error says exactly what to change
+          cut -f2 changes.txt > idpaths.txt
+          ID=$(python3 -I base/tools/biology_title.py --title "$TITLE" --problems base/problems < idpaths.txt) || { printf '%s\n' "$ID"; exit 1; }
+          printf '%s' "$ID" | grep -Eq '^[a-z0-9][a-z0-9-]{4,70}$' || { echo "::error::problem ids are 5 to 71 characters a-z, 0-9, -"; exit 1; }
           printf '%s' "$AUTHOR" | grep -Eq '^[A-Za-z0-9-]{1,39}$'
           if cut -f1 changes.txt | grep -vq '^A$'; then echo "::error::a contribution only adds files"; exit 1; fi
           cut -f2 changes.txt > paths.txt
