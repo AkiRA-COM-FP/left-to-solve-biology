@@ -24,13 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           persist-credentials: false
           sparse-checkout: tools  # (and the files at the root: the Lean pins)
       - name: Already cached?
         id: hit
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: |
             ~/.elan
@@ -50,7 +50,7 @@ jobs:
           du -sh ~/.elan .lake/packages
       - name: Save for every pull request
         if: steps.hit.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: |
             ~/.elan
@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           persist-credentials: false
           sparse-checkout: tools
@@ -70,7 +70,7 @@ jobs:
         run: echo "image=bio-run-image-v1-$(sha256sum tools/biology_requirements.txt | cut -c1-12)-$(sha256sum tools/biology_run.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
       - name: Already cached?
         id: hit
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: /tmp/bio-image
           key: ${{ steps.key.outputs.image }}
@@ -84,7 +84,7 @@ jobs:
           du -sh /tmp/bio-image
       - name: Save for every pull request
         if: steps.hit.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: /tmp/bio-image
           key: ${{ steps.key.outputs.image }}

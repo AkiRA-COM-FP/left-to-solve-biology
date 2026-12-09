@@ -40,7 +40,7 @@ jobs:
       author: ${{ steps.files.outputs.author }}
       tests: ${{ steps.files.outputs.tests }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           # On a pull request HEAD is GitHub's merge into the base: HEAD^1 is the base, so the diff below is
           # exactly the pull request's change.
@@ -166,7 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -204,7 +204,7 @@ jobs:
       # from a pull request is visible to that pull request alone and, at several GB a copy, thousands of them would
       # evict each other; so none is saved here. The paths and key must stay identical to warm-cache.yml's.
       - name: Restore Lean toolchain and packages
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: |
             ~/.elan
@@ -254,7 +254,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           # HEAD is GitHub's merge of the pull request into its base: HEAD^1 is the base.
           path: pr
@@ -271,7 +271,7 @@ jobs:
       # request. On a miss, tools/biology_run.sh builds the image as before.
       - name: Restore the sandbox image
         id: image
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0 (the v4 tag on 9 Dec 2026)
         with:
           path: /tmp/bio-image
           key: ${{ steps.base.outputs.image }}
@@ -311,7 +311,7 @@ jobs:
           case $VERDICT in reproducible|needs_review) exit 0;; *) exit 1;; esac
       - name: Keep the verdict for automerge.yml
         if: always() && hashFiles('verdict.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 (the v4 tag on 9 Dec 2026)
         with:
           name: evidence-verdict
           path: verdict.json
@@ -324,7 +324,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
           fetch-depth: 1
           persist-credentials: false
