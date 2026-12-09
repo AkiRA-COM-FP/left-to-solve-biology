@@ -6,7 +6,8 @@
 #   a computation  exactly one new folder evidence/<id>/<login>-<n>/ with run.py, claim.json and README.md (and at most
 #                  the matching notes/<id>/<login>-<n>.md), not on main yet, for a problem whose contract is `certified`,
 #                  opened by <login>, titled "Biology result: <id>", whose re-run in the sandbox gave the verdict
-#                  "reproducible" on this exact head (the evidence job's artifact).
+#                  "reproducible" on this exact head (the evidence job's artifact); unless the repository variable
+#                  BIOLOGY_CERTIFIED_REVIEW is "human", which leaves every computation for a maintainer.
 # Anything else (statements, problems, tools, workflows, README, reviews, other contracts...) is never merged here: a
 # maintainer reviews and merges it by hand. Runs from main (workflow_run), never with code from the pull request: it only
 # reads the pull request through the API and the check's verdict artifact. Runs in parallel (one per check run, from the
@@ -52,6 +53,9 @@ jobs:
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           OWN_RUN: ${{ github.run_id }}
+          # Repository variable (Settings > Secrets and variables > Actions > Variables): "human" leaves every certified
+          # computation for a maintainer, even with a reproducible verdict (Lean proofs are not affected). Unset: automatic.
+          CERTIFIED_REVIEW: ${{ vars.BIOLOGY_CERTIFIED_REVIEW }}
         run: |
           set -euo pipefail
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'
@@ -140,6 +144,10 @@ jobs:
                 and str(v.get("author", "")).lower() == pr["user"]["login"].lower())
           sys.exit(0 if ok else 1)
           PY
+            if [ "${CERTIFIED_REVIEW:-}" = human ]; then
+              echo "certified computations are reviewed by a maintainer before merging (BIOLOGY_CERTIFIED_REVIEW=human): left for a maintainer"
+              echo "reproducible; certified results are merged by a maintainer after reading run.py" > decision.txt; exit 0
+            fi
           fi
           # The merge ticket. The squash commit carries what tools/biology_results.py reads: "(#N)" in the subject, the
           # author and the contract lines.
