@@ -15,5 +15,6 @@
   "verify": "certified",
   "verify_note": "Counterexample: the submission gives n, a, b, rational rate constants and, for each claimed steady state, a rational box in the positive orthant. The checker evaluates the polynomial system in exact or outward-rounded interval arithmetic. A Krawczyk/interval-Newton test proves a unique zero in each box, and the boxes must be pairwise disjoint; at least four boxes are required. Alternatively the checker uses the paper's Gale-dual univariate reduction and isolates at least four admissible roots exactly (Sturm or Descartes with exact rationals), then maps them back to positive x. Partial bounds need a certified CAD or a Lean proof.",
   "quantity": "Maximum number of positive steady states of network (30); conjectured 3. Disproof = certified instance with ≥4.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Prove that a simple family of open chemical networks with one reversible reaction never has more than three steady states, or find one with four."
 }

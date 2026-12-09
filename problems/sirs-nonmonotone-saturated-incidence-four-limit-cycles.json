@@ -14,5 +14,6 @@
   "verify": "certified",
   "verify_note": "Certificate: a parameter box and, inside it, a point where L1, L2, L3 vanish, enclosed by interval Newton/Krawczyk on the polynomial system (L1, L2, L3) = 0 in three free parameters (focus values computed symbolically once, then evaluated in interval arithmetic), together with an interval enclosure showing L4 != 0 and the 3x3 Jacobian of (L1,L2,L3) nonsingular on the box. Re-running = evaluating a few polynomial/rational expressions and one Krawczyk step in Arb/mpmath-iv: seconds.",
   "quantity": "Maximum number of small-amplitude limit cycles around an endemic equilibrium; current record 3 (Lu-Huang-Ruan-Yu 2021, Thm 4.9). Improve to 4.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Decide whether a widely used epidemic model, in which the infection rate drops when many people are ill, can have four small repeating outbreak cycles around one steady state instead of the three known, or prove three is the maximum."
 }

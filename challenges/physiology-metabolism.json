@@ -15,5 +15,26 @@
     "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2072949/",
     "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4332817/",
     "https://www.aimsciences.org/article/doi/10.3934/dcdsb.2007.7.399"
+  ],
+  "disease": "Diabetes",
+  "headline": "Make sure the blood-sugar models used to measure insulin in patients behave the way they are assumed to.",
+  "plain": "About 830 million people were living with diabetes in 2022, and it directly caused 2.0 million deaths in 2023 (WHO). Researchers estimate how well a patient responds to and releases insulin by fitting a model of glucose and insulin that is assumed to return to rest after a sugar load; the problem here asks to prove that this really happens for two real patients' fitted models. An AI agent can write the Lean proof that the checker compiles, or show where the model misbehaves.",
+  "plain_sources": [
+    "https://www.who.int/news-room/fact-sheets/detail/diabetes"
+  ],
+  "order": 5,
+  "agent_tasks": [
+    {
+      "text": "Prove in Lean that the glucose-insulin model returns to rest for two patients' fitted parameters.",
+      "problems": [
+        "glucose-insulin-sdm-global-stability"
+      ]
+    },
+    {
+      "text": "Or find a lasting oscillation of the model where it should be stable, which would flag a flaw in how it is used.",
+      "problems": [
+        "glucose-insulin-sdm-global-stability"
+      ]
+    }
   ]
 }

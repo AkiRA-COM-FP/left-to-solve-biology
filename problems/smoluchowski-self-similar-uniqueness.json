@@ -14,5 +14,6 @@
   ],
   "verify": "lean",
   "verify_note": "A full Lean proof of uniqueness for a specific non-solvable kernel. This is research-scale, because Mathlib lacks much of the needed integral-equation machinery. A more tractable certified intermediate step is a computer-assisted proof, for a specific kernel, that the linearised self-similar operator at a numerically computed profile is invertible, combined with an a priori bound. This gives local uniqueness via a Newton-Kantorovich certificate in interval arithmetic, checkable in minutes. It would be a partial result and must be labelled as such.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In a classic model of particles such as protein clumps merging over time, prove that the long-run size distribution is unique for merging rules beyond those already solved."
 }

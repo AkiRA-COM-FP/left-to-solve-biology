@@ -13,5 +13,6 @@
   ],
   "verify": "lean",
   "verify_note": "Positive direction (Lean): a Lyapunov function or Li-Muldowney second-compound condition with a formal proof that its derivative is non-positive on the invariant region; the verification is symbolic inequality reasoning. Negative direction (certified alternative): an interval-arithmetic proof that E* has eigenvalues with positive real part at some explicit parameter point (Routh-Hurwitz on a 4x4 reduced Jacobian, milliseconds), or a Krawczyk-certified periodic orbit (seconds to minutes in a 4D ODE).",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In the classic Ross–Macdonald model of malaria passing between people and mosquitoes, with immunity that wears off, prove that whenever malaria persists it settles to one steady level, or find parameters where it oscillates by itself."
 }

@@ -14,5 +14,6 @@
   ],
   "verify": "lean",
   "verify_note": "Main target: a Lean 4 statement over Finset-based adaptive strategies (decision trees whose internal nodes are subsets) proving M(d,n) = n-1 for all d and all n ≤ c·d, with an explicit c > 21/8. Certified alternative, only for the listed cases (2,6), (3,8), (3,9), (4,11) and (4,12): run.py performs a memoised minimax game search over sets of consistent d-subsets (with symmetry reduction). Proving M(d,n) = n-1 has no compact certificate (the adversary table is the whole search), so the checker re-runs the search itself; the submission states its measured runtime, which must fit the 10-minute budget. A refutation is an explicit decision tree with at most n-2 tests, checked by exhaustive evaluation on all C(n,d) inputs.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "When testing pooled samples to find exactly who is infected, prove that if at least a third of the people are infected, testing everyone one by one is already the best possible strategy."
 }

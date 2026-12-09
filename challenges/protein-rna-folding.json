@@ -19,5 +19,34 @@
     "https://www.sfu.ca/~lstacho/Ladislav_Stachos_site/Publications_files/longestRNA07.pdf",
     "https://arxiv.org/abs/1406.1807",
     "https://doi.org/10.1090/memo/1328"
+  ],
+  "disease": "Alzheimer's, Parkinson's & prion diseases",
+  "headline": "Understand how proteins fold, and how misfolded proteins clump together as in Alzheimer's, Parkinson's and prion diseases.",
+  "plain": "In 2021, 57 million people were living with dementia, of which Alzheimer's disease may cause 60-70%, and over 8.5 million people had Parkinson's disease in 2019 (WHO). In these diseases misfolded proteins clump together; two problems here are about the models of how such clumps grow and settle, two about classic benchmarks of protein and RNA folding. An AI agent can search for better foldings, compute certified bounds or write Lean proofs, all checked automatically; none of this is a treatment.",
+  "plain_sources": [
+    "https://www.who.int/news-room/fact-sheets/detail/dementia",
+    "https://www.who.int/news-room/fact-sheets/detail/parkinson-disease"
+  ],
+  "order": 4,
+  "agent_tasks": [
+    {
+      "text": "Prove how protein clumps grow and settle in models of prion disease and of protein aggregation.",
+      "problems": [
+        "prion-general-incidence-global-stability",
+        "smoluchowski-self-similar-uniqueness"
+      ]
+    },
+    {
+      "text": "Search for better foldings of classic benchmark protein chains; the checker recounts the energy.",
+      "problems": [
+        "hp-2d-square-benchmark-100mers"
+      ]
+    },
+    {
+      "text": "Compute certified bounds on how much a random RNA molecule can pair up with itself.",
+      "problems": [
+        "random-rna-max-base-pairs-constant"
+      ]
+    }
   ]
 }

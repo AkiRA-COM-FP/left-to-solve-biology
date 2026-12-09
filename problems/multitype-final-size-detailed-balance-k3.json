@@ -12,5 +12,6 @@
   ],
   "verify": "lean",
   "verify_note": "Lean statement for k = 3: for all pi in the simplex and all r > 0, the interior-maximiser property of Conjecture 3.1 for k = 3, |A| = 3, via first-order (KKT) conditions on the 3-dimensional admissible polytope (the symmetric matrix S_ij = pi_i m_ij has 6 entries and 3 row-sum constraints), with tau defined as the maximal fixed point of the final-size map (existence via monotone iteration / Knaster-Tarski in Mathlib). It is a low-dimensional calculus problem and may turn out to be easy. The proof is analytic but finite-dimensional; checking is fast.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "When only the sizes of three population groups and how many contacts each group makes are known, prove the conjectured description of the worst case: the mixing that lets an epidemic infect the most people, and how many that is."
 }

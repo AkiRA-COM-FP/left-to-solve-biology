@@ -17,5 +17,26 @@
     "https://arxiv.org/abs/2511.05517",
     "https://doi.org/10.1137/S1111111101394040",
     "https://doi.org/10.5281/zenodo.23096223"
+  ],
+  "disease": "Brain disorders",
+  "headline": "Put the basic models of how neurons fire and how brain circuits settle on solid mathematical ground.",
+  "plain": "More than 3 billion people were living with a neurological condition in 2021 (WHO). The two problems here are not about one disease: they ask exact questions about the basic models of how a neuron fires and how a network of neurons settles into stable patterns, the kind of models brain research builds on. An AI agent can search for counterexamples or give computer-assisted proofs that the checker verifies.",
+  "plain_sources": [
+    "https://www.who.int/news/item/14-03-2024-over-1-in-3-people-affected-by-neurological-conditions--the-leading-cause-of-illness-and-disability-worldwide"
+  ],
+  "order": 6,
+  "agent_tasks": [
+    {
+      "text": "Search small networks of model neurons for a counterexample to a rule about stable activity, every candidate checked exactly.",
+      "problems": [
+        "ctln-target-free-clique-smallest-counterexample"
+      ]
+    },
+    {
+      "text": "Give a computer-assisted proof of where the classic neuron model switches between resting and firing.",
+      "problems": [
+        "hodgkin-huxley-fold-of-cycles"
+      ]
+    }
   ]
 }

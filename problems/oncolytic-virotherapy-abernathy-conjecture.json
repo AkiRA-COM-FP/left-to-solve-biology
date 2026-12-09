@@ -13,5 +13,6 @@
   ],
   "verify": "lean",
   "verify_note": "Full version: a Lean/Mathlib proof of (a) for all $N$ with $N_0\\lt N\\lt\\delta_V$ at the stated parameter values (every solution with $U(0)>0$ converges to $P^*$). This needs a Lyapunov function or a monotone/compound-matrix argument and is ambitious. Certified variant, checkable in under 10 min: (a) for one explicit rational $N$ with $N_0\\lt N\\lt\\delta_V$, an explicit polynomial Lyapunov function whose derivative's negativity is certified by an exact rational SOS decomposition on the positive orthant (numerically hard with $c\\approx1.4\\times10^4$, but a fixed-$N$ certificate is checkable); or (b) for one explicit rational $N\\lt N_0$, an interval-arithmetic (e.g. CAPD/Arb) proof of an attracting periodic orbit via a Poincare map contraction on a box. Variant (b) gives existence and local attraction only, not global attraction, and is a partial result.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "In a model of treating a tumour with a cancer-killing virus given at a constant rate, prove the conjectured infusion threshold that separates a tumour held at a steady size from one that keeps relapsing in waves."
 }

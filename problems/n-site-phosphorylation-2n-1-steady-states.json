@@ -17,5 +17,6 @@
   "verify": "certified",
   "verify_note": "The submission gives n, 6n positive rational rate constants and three positive rational totals. The checker forms the steady-state equations plus the conservation laws exactly. It eliminates them to a univariate polynomial using the standard rational parametrization of the steady-state variety (Wang–Sontag / Flockerzi et al.; every concentration is a rational function of free kinase, phosphatase and S_0 with positive coefficients), or uses a Gröbner/resultant computation over Q. It isolates the real roots with Sturm sequences or Descartes/Vincent–Collins–Akritas in exact arithmetic. It then checks that each root yields all concentrations > 0 (exact sign checks on interval enclosures) and that the Jacobian restricted to the compatibility class is nonsingular there. The certified count of nondegenerate positive steady states is reported. Run time is seconds.",
   "quantity": "Integer N = number of certified nondegenerate positive steady states in one compatibility class for the n-site network; for n=5 the target is 9 (Wang–Sontag upper bound), and any N >= 8 is progress.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Find rate values for which a protein that carries up to five chemical tags, added and removed by two enzymes (a common cell switch), has 9 distinct steady states, the theoretical maximum."
 }

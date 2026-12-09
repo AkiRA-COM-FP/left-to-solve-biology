@@ -18,5 +18,6 @@
   ],
   "verify": "lean",
   "verify_note": "Lean: either (i) a new explicit family of AUSOs with a formal proof that the Random-Edge expected hitting time exceeds 2^{c n^alpha} for some alpha > 1/2 (combinatorial construction plus a Markov-chain lower bound, all finite-cube reasoning available in Mathlib), or (ii) a formal upper-bound theorem E(n) <= c^n with c < 1.8. Checking a finished Lean proof is seconds to minutes.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "When a microbe evolves by one random fitter mutation at a time on a semismooth fitness landscape, improve the known bounds on how many steps it can need to reach the fittest form, and decide whether that number can grow exponentially in the number of mutation sites."
 }

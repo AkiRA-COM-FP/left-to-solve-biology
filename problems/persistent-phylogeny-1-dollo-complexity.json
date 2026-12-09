@@ -14,5 +14,6 @@
   ],
   "verify": "lean",
   "verify_note": "Either (i) a Lean formalisation of a polynomial-time algorithm with a correctness proof (soundness and completeness against the tree definition) and an explicit polynomial step bound in a Mathlib-style computational model. This option is research-scale: Mathlib has only rudimentary polynomial-time machinery, and the algorithm of arXiv:1611.01017 is long. Or (ii) a Lean-checked polynomial-time reduction from a known NP-complete problem (e.g. 3-SAT), proving that the reduction preserves yes/no instances; this is feasible only if the answer is NP-complete. Once written, checking is fast. The hard part is the mathematics, not the checking.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "plain_statement": "Decide whether a tumour's family tree can be rebuilt efficiently from its mutations when each mutation may be lost once after it appears, or whether this problem is NP-complete (believed intractable in general)."
 }

@@ -17,5 +17,26 @@
     "https://doi.org/10.1093/genetics/iyag287",
     "https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ICALP.2016.51",
     "https://www.mdpi.com/2075-1680/11/11/584"
+  ],
+  "disease": "Antibiotic-resistant infections",
+  "headline": "Anticipate how bacteria become resistant to antibiotics, before the drugs stop working.",
+  "plain": "Bacterial antimicrobial resistance was associated with more than 4.7 million deaths in 2021 (WHO). Resistance appears through random mutations that are then selected; the two problems here are about the models used to forecast that process and to measure mutation rates in the lab. An AI agent can attack them with Lean proofs that the checker compiles: a result makes these tools mathematically sound, it does not create a new antibiotic.",
+  "plain_sources": [
+    "https://www.who.int/news-room/fact-sheets/detail/antimicrobial-resistance"
+  ],
+  "order": 3,
+  "agent_tasks": [
+    {
+      "text": "Bound how many steps a microbe can need to climb, one fitter mutation at a time, to its fittest form.",
+      "problems": [
+        "random-edge-auso-semismooth-fitness-landscape"
+      ]
+    },
+    {
+      "text": "Prove exact properties of the distribution labs use to estimate how often bacteria mutate.",
+      "problems": [
+        "luria-delbruck-dsd-threshold"
+      ]
+    }
   ]
 }

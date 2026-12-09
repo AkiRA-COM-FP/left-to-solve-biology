@@ -34,8 +34,8 @@ FIELDS = [
 ]
 VERIFY = ["lean", "certified", "reproducible", "review"]
 KEYS_REQUIRED = ["id", "title", "statement", "why_open", "references", "fields", "verify", "verify_note", "proposer"]
-KEYS_OPTIONAL = ["quantity", "authors", "year"]
-LIMITS = {"title": (8, 160), "statement": (80, 8000), "why_open": (40, 3000), "verify_note": (30, 1500), "quantity": (10, 600)}
+KEYS_OPTIONAL = ["quantity", "authors", "year", "plain_statement"]
+LIMITS = {"title": (8, 160), "statement": (80, 8000), "why_open": (40, 3000), "verify_note": (30, 1500), "quantity": (10, 600), "plain_statement": (30, 300)}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{4,70}$")
 # The patterns are written so that Python's re and JavaScript's RegExp (lib/biology-core.ts, no "u" flag) agree on every
 # string: always matched with fullmatch (Python's "$" also matches before a final newline), ASCII-only case folding and
@@ -116,6 +116,8 @@ def check(obj, filename, author=None, known=None):
     text("statement")
     text("why_open")
     text("verify_note")
+    if "plain_statement" in obj:
+        text("plain_statement")
     refs = obj["references"]
     if not isinstance(refs, list) or not (1 <= len(refs) <= 10) or not all(isinstance(u, str) and len(u) <= 400 and URL_RE.fullmatch(u) for u in refs):
         errs.append("references: 1 to 10 https links (the paper, review or forum post where the problem is stated as open)")
