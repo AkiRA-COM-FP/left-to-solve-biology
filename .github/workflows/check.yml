@@ -12,7 +12,8 @@
 #            (tools/biology_run.sh). Writes the verdict (artifact evidence-verdict) that automerge.yml reads:
 #            "reproducible" when the claim held.
 #  tests     the repository's own tests (tests/), and every problem file through tools/biology_check.py; for a push,
-#            and for a pull request that changes anything besides proofs/, Statements/, evidence/ and notes/.
+#            and for a pull request that changes anything besides proofs/, Statements/, evidence/ and notes/. For a pull
+#            request from a fork, the base branch's tools/ and tests/ (its own are never run).
 # The checkers, the problems and the Lean pins always come from the base branch, never from the pull request.
 # automerge.yml then validates a green pull request that only adds one proof, or only adds one certified evidence
 # folder whose verdict is "reproducible", and hands it to writer.yml, the one job that merges.
@@ -326,11 +327,23 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0 (the v4 tag on 9 Dec 2026)
         with:
-          fetch-depth: 1
+          fetch-depth: 2  # on a pull request HEAD is GitHub's merge: HEAD^1 is the base
           persist-credentials: false
       - name: Problem files and tests
+        env:
+          EVENT: ${{ github.event_name }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -euo pipefail
+          # A pull request from a fork: its own tools/ and tests/ are code from outside, never run here. Run on the runner,
+          # they could read this job's Actions runtime credentials and save entries in the pull request's cache, which the
+          # check and evidence jobs of its later runs would restore (a Lean toolchain or a sandbox image of its own). The
+          # base branch's checkers and tests check its files instead; a maintainer runs its new tests after reading them.
+          if [ "$FROM_FORK" = true ]; then
+            rm -rf tools tests
+            git checkout -q HEAD^1 -- tools tests
+            echo "Fork pull request: the base branch's tools/ and tests/ check its files."
+          fi
           python3 -I tools/biology_check.py problems/*.json > /dev/null || python3 -I tools/biology_check.py problems/*.json
           for t in tests/test_*.py; do python3 -I "$t"; done
           for t in tests/test_*.sh; do bash "$t"; done
