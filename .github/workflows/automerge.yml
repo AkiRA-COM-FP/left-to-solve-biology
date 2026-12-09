@@ -141,12 +141,16 @@ jobs:
           mkdir ticket
           python3 -I - "$KIND" "$ID" "$WHAT" "$N" "$SHA" "$OWN_RUN" > ticket/ticket.json <<'PY'
           import json, re, sys, time
+          sys.path.insert(0, "tools")
+          import biology_lease  # main's: a lease id is a credential, only its first 8 hex digits are published
           kind, pid, what, n, sha, run = sys.argv[1:7]
           pr = json.load(open("pr.json"))
           lines = [f"Contribution: {what}", f"Author: {pr['user']['login']}"]
           for k in ("Lease", "Agent", "Model"):
               m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()\[\],-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
               v = m.group(1).strip() if m else ""
+              if k == "Lease":
+                  v = biology_lease.public_lease(v)
               lines.append(f"{k}: {v or 'none'}")
           # credit: the pull requests (#12) or contributions (alice-1) this one builds on, whitelisted one by one
           m = re.search(r"^Builds-on:[ \t]*([^\r\n]{1,300})$", pr.get("body") or "", re.M | re.I)
