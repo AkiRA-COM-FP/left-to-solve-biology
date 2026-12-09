@@ -1,7 +1,15 @@
-# Compiles the Lean files a pull request (or a push to main) adds or changes, then audits them with tools/guard.py:
-# a proof must prove its problem's Statements/<id>.lean exactly, with no sorry and no axiom beyond propext,
-# Classical.choice and Quot.sound. No secrets, read-only token. automerge.yml merges a green pull request that only
-# touches proofs/.
+# Every pull request and every push to main. Three jobs, none with a secret (read-only GITHUB_TOKEN):
+#  check     compiles the Lean files a pull request (or a push) adds or changes, then audits them with tools/guard.py:
+#            a proof must prove its problem's Statements/<id>.lean exactly, with no sorry and no axiom beyond propext,
+#            Classical.choice and Quot.sound.
+#  evidence  for a pull request adding evidence/<id>/<login>-<n>/ (or a note): the format check
+#            (tools/biology_evidence_check.py), then the program re-run in a Docker sandbox without network and
+#            compared with its claim (tools/biology_run.sh). Writes the verdict (artifact evidence-verdict) that
+#            automerge.yml reads: "reproducible" when the claim held.
+#  tests     the repository's own tests (tests/), and every problem file through tools/biology_check.py.
+# The checkers, the problems and the Lean pins always come from the base branch, never from the pull request.
+# automerge.yml merges a green pull request that only adds or changes one proof, or only adds one certified evidence
+# folder whose verdict is "reproducible".
 name: check
 run-name: "check ${{ github.event_name == 'pull_request' && format('#{0}', github.event.pull_request.number) || github.sha }}"
 on:
@@ -99,3 +107,103 @@ jobs:
             [ $RC -eq 0 ] || FAIL=1
           done < targets.txt
           exit $FAIL
+
+  evidence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # HEAD is GitHub's merge of the pull request into its base: HEAD^1 is the base.
+          path: pr
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Files of the pull request
+        id: files
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          # The checkers, the problems and the accepted statements come from the base branch, never from the pull request.
+          mkdir base && git -C pr archive HEAD^1 tools problems Statements | tar -x -C base
+          git -C pr diff --name-status --no-renames HEAD^1 HEAD > changes.txt
+          T=$(openssl rand -hex 16); echo "::stop-commands::$T"; cat changes.txt; echo "::$T::"
+          if ! cut -f2 changes.txt | grep -Eq '^(evidence|notes)/'; then
+            echo "No evidence/ or notes/ file: nothing to re-run here."; echo "kind=none" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # the problem id from the title, strictly whitelisted (it is attacker-controlled)
+          ID=$(printf '%s' "$TITLE" | sed -n 's/^Biology result: *\([a-z0-9][a-z0-9-]\{4,70\}\) *$/\1/p')
+          [ -n "$ID" ] || { echo "::error::the title must be 'Biology result: <problem id>'"; exit 1; }
+          [ -f "base/problems/$ID.json" ] || { echo "::error::no problems/<id>.json for the id in the title"; exit 1; }
+          printf '%s' "$AUTHOR" | grep -Eq '^[A-Za-z0-9-]{1,39}$'
+          if cut -f1 changes.txt | grep -vq '^A$'; then echo "::error::a contribution only adds files"; exit 1; fi
+          cut -f2 changes.txt > paths.txt
+          if grep -Evq '^(evidence/[a-z0-9-]+/[A-Za-z0-9-]+-[0-9]+/[A-Za-z0-9_.-]+|notes/[a-z0-9-]+/[A-Za-z0-9-]+-[0-9]+\.md|proofs/[a-z0-9-]+\.lean|Statements/[a-z0-9-]+\.lean)$' paths.txt; then
+            echo "::error::unexpected file names"; exit 1
+          fi
+          # the folder of a computation (the format check ensures there is only one)
+          echo "dir=$({ grep -m1 '^evidence/' paths.txt || true; } | xargs -r dirname)" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "author=$AUTHOR" >> "$GITHUB_OUTPUT"
+          echo "kind=contribution" >> "$GITHUB_OUTPUT"
+      - name: Format check (tools/biology_evidence_check.py from the base branch)
+        if: steps.files.outputs.kind == 'contribution'
+        env:
+          AUTHOR: ${{ steps.files.outputs.author }}
+          ID: ${{ steps.files.outputs.id }}
+        run: |
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          xargs -a paths.txt -d '\n' python3 -I base/tools/biology_evidence_check.py --root pr --author "$AUTHOR" --problem "$ID"
+      - name: Re-run in a sandbox and compare with the claim
+        if: steps.files.outputs.kind == 'contribution'
+        env:
+          ID: ${{ steps.files.outputs.id }}
+          D: ${{ steps.files.outputs.dir }}
+          AUTHOR: ${{ steps.files.outputs.author }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          V=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['verify'])" "base/problems/$ID.json")
+          RC=0
+          if [ -n "$D" ] && { [ "$V" = certified ] || [ "$V" = reproducible ]; }; then
+            T=$(openssl rand -hex 16); echo "::stop-commands::$T"
+            BIOLOGY_SANDBOX=docker bash base/tools/biology_run.sh "pr/$D" > run.txt 2>&1; RC=$?
+            cat run.txt; echo "::$T::"
+            case $RC in 0) VERDICT=reproducible;; 1) VERDICT=not_reproduced;; *) VERDICT=error;; esac
+          else
+            VERDICT=needs_review
+            echo "The $V contract (or a note on its own) is read by people: nothing to re-run." > run.txt
+          fi
+          python3 -I - "$HEAD_SHA" "$ID" "$V" "$D" "$AUTHOR" "$VERDICT" > verdict.json <<'PY'
+          import json, sys
+          sha, pid, contract, d, author, verdict = sys.argv[1:7]
+          lines = [l for l in open("run.txt", encoding="utf-8", errors="replace").read().splitlines() if l.strip()]
+          print(json.dumps({"head_sha": sha, "problem": pid, "contract": contract, "dir": d, "author": author,
+                            "verdict": verdict, "reason": (lines[-1] if lines else "")[:300]}, indent=2))
+          PY
+          { echo "### Biology check: $V contract, verdict $VERDICT"; echo; sed 's/^/    /' run.txt | head -c 60000; } >> "$GITHUB_STEP_SUMMARY"
+          case $VERDICT in reproducible|needs_review) exit 0;; *) exit 1;; esac
+      - name: Keep the verdict for automerge.yml
+        if: always() && steps.files.outputs.kind == 'contribution' && hashFiles('verdict.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-verdict
+          path: verdict.json
+          retention-days: 7
+          if-no-files-found: ignore
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Problem files and tests
+        run: |
+          set -euo pipefail
+          python3 -I tools/biology_check.py problems/*.json > /dev/null || python3 -I tools/biology_check.py problems/*.json
+          for t in tests/test_*.py; do python3 -I "$t"; done
+          for t in tests/test_*.sh; do bash "$t"; done

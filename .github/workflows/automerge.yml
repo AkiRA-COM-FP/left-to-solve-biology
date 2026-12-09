@@ -1,7 +1,13 @@
-# Merges (squash) a pull request once check.yml passed on it, if and only if every file it changes is a proof:
-# proofs/<problem id>.lean, added or modified, exactly one file. Anything else (statements, problems, tools,
-# workflows, README...) is never merged here: a maintainer reviews and merges it by hand.
-# Runs from main (workflow_run), never with code from the pull request: it only reads the pull request through the API.
+# Merges (squash) a pull request once check.yml passed on it, if and only if it is one of:
+#   a proof      exactly one file, proofs/<problem id>.lean, added or modified (compiled and audited by the check job);
+#   a computation  exactly one new folder evidence/<id>/<login>-<n>/ with run.py, claim.json and README.md (and at most
+#                the matching notes/<id>/<login>-<n>.md), for a problem whose contract is `certified`, opened by <login>,
+#                titled "Biology result: <id>", whose re-run in the sandbox gave the verdict "reproducible" on this
+#                exact head (the evidence job's artifact).
+# Anything else (statements, problems, tools, workflows, README, reviews, other contracts...) is never merged here: a
+# maintainer reviews and merges it by hand. Runs from main (workflow_run), never with code from the pull request: it only
+# reads the pull request through the API and the check's verdict artifact. After a merge it starts results.yml (a merge
+# made with GITHUB_TOKEN does not trigger push workflows). No secret beyond GITHUB_TOKEN.
 name: automerge
 on:
   workflow_run:
@@ -10,24 +16,34 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write  # read the check's verdict artifact; start results.yml
 concurrency:
   group: automerge-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 jobs:
   merge:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.path, '.github/workflows/check.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Merge a proofs-only pull request
+      - uses: actions/checkout@v4
+        with:
+          # main's problems (trusted): which contract a problem has
+          persist-credentials: false
+          sparse-checkout: problems
+      - name: Merge a proof or a reproducible certified computation
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
           set -euo pipefail
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$RUN_ID" | grep -Eq '^[0-9]+$'
           # The pull request the green run belongs to (the run's own list is empty for a fork: then ask the API).
           N=$(printf '%s' "$RUN_PRS" | python3 -I -c 'import json,sys; p=json.load(sys.stdin) or []; print(p[0]["number"] if len(p) == 1 else "")')
           if [ -z "$N" ]; then
@@ -44,16 +60,65 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
           gh api --paginate "repos/$REPO/pulls/$N/files" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > files.tsv
-          cat files.tsv
-          python3 -I - <<'PY' || { echo "pull request #$N changes more than one proof under proofs/: left for a maintainer"; exit 0; }
-          import re, sys
+          T=$(openssl rand -hex 16); echo "::stop-commands::$T"; cat files.tsv; echo "::$T::"
+          # kind.txt: "proof <id> <path>" or "evidence <id> <folder>"; nothing printed = not for automerge
+          python3 -I - > kind.txt <<'PY' || { echo "pull request #$N is neither one proof nor one certified computation: left for a maintainer"; exit 0; }
+          import json, os, re, sys
+          pr = json.load(open("pr.json"))
           rows = [l.rstrip("\n").split("\t") for l in open("files.tsv", encoding="utf-8") if l.strip()]
-          ok = len(rows) == 1 and all(
-              st in ("added", "modified") and not prev
-              and re.fullmatch(r"proofs/[a-z0-9][a-z0-9-]{2,99}\.lean", name)
-              for st, name, prev in rows)
+          ID = r"[a-z0-9][a-z0-9-]{4,70}"
+          if len(rows) == 1:
+              st, name, prev = rows[0]
+              m = re.fullmatch(r"proofs/([a-z0-9][a-z0-9-]{2,99})\.lean", name)
+              if st in ("added", "modified") and not prev and m:
+                  print("proof", m.group(1), name); sys.exit(0)
+          if not rows or any(st != "added" or prev for st, _, prev in rows):
+              sys.exit(1)
+          names = [n for _, n, _ in rows]
+          ev = [re.fullmatch(rf"evidence/({ID})/([A-Za-z0-9-]+)-(\d+)/(run\.py|claim\.json|README\.md)", n) for n in names]
+          notes = [re.fullmatch(rf"notes/({ID})/([A-Za-z0-9-]+)-(\d+)\.md", n) for n in names]
+          files = [m for m in ev if m]
+          if len(files) != 3 or len(files) + sum(1 for m in notes if m) != len(names) or len(names) > 4:
+              sys.exit(1)
+          keys = {m.groups()[:3] for m in files} | {m.groups() for m in notes if m}
+          if len(keys) != 1 or {m.group(4) for m in files} != {"run.py", "claim.json", "README.md"}:
+              sys.exit(1)
+          pid, login, n = keys.pop()
+          if login.lower() != pr["user"]["login"].lower() or pr["title"].strip() != f"Biology result: {pid}":
+              sys.exit(1)
+          try:
+              if json.load(open(os.path.join("problems", f"{pid}.json"), encoding="utf-8"))["verify"] != "certified":
+                  sys.exit(1)
+          except (OSError, ValueError, KeyError):
+              sys.exit(1)
+          print("evidence", pid, f"evidence/{pid}/{login}-{n}")
+          PY
+          read -r KIND ID WHAT < kind.txt
+          if [ "$KIND" = evidence ]; then
+            # the evidence job's verdict for this exact head (written by the base branch's tools, never by the program)
+            gh run download "$RUN_ID" --repo "$REPO" -n evidence-verdict -D verdict || { echo "no verdict for run $RUN_ID: left for a maintainer"; exit 0; }
+            python3 -I - "$SHA" "$ID" "$WHAT" <<'PY' || { echo "verdict is not 'reproducible' for this head: left for a maintainer"; exit 0; }
+          import json, sys
+          sha, pid, folder = sys.argv[1:4]
+          pr = json.load(open("pr.json"))
+          v = json.load(open("verdict/verdict.json", encoding="utf-8"))
+          ok = (v.get("verdict") == "reproducible" and v.get("contract") == "certified" and v.get("head_sha") == sha
+                and v.get("problem") == pid and v.get("dir") == folder
+                and str(v.get("author", "")).lower() == pr["user"]["login"].lower())
           sys.exit(0 if ok else 1)
           PY
+          fi
+          # The squash commit carries what results.yml reads: "(#N)" in the subject, the author and the contract lines.
+          python3 -I - "$WHAT" > body.txt <<'PY'
+          import json, re, sys
+          pr = json.load(open("pr.json"))
+          print(f"Contribution: {sys.argv[1]}")
+          print(f"Author: {pr['user']['login']}")
+          for k in ("Lease", "Agent", "Model"):
+              m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
+              print(f"{k}: {m.group(1).strip() if m else 'none'}")
+          PY
           # --match-head-commit: refuses if anything was pushed after the green run.
-          gh pr merge "$N" --repo "$REPO" --squash --match-head-commit "$SHA"
-          echo "merged #$N"
+          gh pr merge "$N" --repo "$REPO" --squash --match-head-commit "$SHA" --subject "Biology result: $ID (#$N)" --body-file body.txt
+          echo "merged #$N ($KIND $WHAT)"
+          gh workflow run results.yml --repo "$REPO" --ref main || echo "::warning::could not start results.yml: run it by hand"
