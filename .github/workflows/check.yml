@@ -6,7 +6,9 @@
 #            (tools/biology_evidence_check.py). Decides which of the jobs below run.
 #  check     compiles the Lean files a pull request (or a push) adds or changes, then audits them with tools/guard.py:
 #            a proof must prove its problem's Statements/<id>.lean exactly, with no sorry and no axiom beyond propext,
-#            Classical.choice and Quot.sound. Toolchain and Mathlib restored from the cache warm-cache.yml fills on main.
+#            Classical.choice and Quot.sound. A changed statement's existing proof is checked again. Toolchain and Mathlib
+#            restored from the cache warm-cache.yml fills on main. Keeps, for automerge.yml, the statement text each
+#            accepted proof was checked against (artifact lean-verdict).
 #  evidence  for a pull request adding evidence/<id>/<login>-<n>/: the program re-run in a Docker sandbox without
 #            network (image restored from the cache warm-cache.yml fills) and compared with its claim
 #            (tools/biology_run.sh). Writes the verdict (artifact evidence-verdict) that automerge.yml reads:
@@ -112,8 +114,15 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$(grep -c '^proofs/' lean.txt || true)" -gt 1 ]; then
             echo "::error::one pull request per problem: this one changes several files under proofs/"; exit 1
           fi
+          # A changed statement: the proof already written for it (on main, or in this tree) is checked again, against the
+          # new text: a proof checked against an older statement says nothing about this one. (Names whitelisted above.)
+          : > recheck.txt
+          for S in $(grep '^Statements/' lean.txt || true); do
+            P="proofs/${S#Statements/}"
+            if ! grep -qxF "$P" lean.txt && git -C pr cat-file -e "HEAD:$P" 2>/dev/null; then echo "$P" >> recheck.txt; fi
+          done
           # Statements first, so a proof is never checked before the statement it imports compiles.
-          { grep '^Statements/' lean.txt || true; grep '^proofs/' lean.txt || true; } > targets.txt
+          { grep '^Statements/' lean.txt || true; grep '^proofs/' lean.txt || true; cat recheck.txt; } > targets.txt
           if [ -s targets.txt ]; then
             # The text checks of tools/guard.py (no sorry, axiom, macro, ...), in a second, before any Lean is installed;
             # as in the check job: the pull request's files, with the base branch's tools and problems.
@@ -223,6 +232,9 @@ jobs:
           lean --version
           retry lake exe cache get
       - name: Compile and audit
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -uo pipefail
           FAIL=0 N=0
@@ -243,10 +255,32 @@ jobs:
             V=$(python3 -I -c 'import json;d=json.load(open("verdict.json"));print(d["verdict"], "-", d["reason"].replace("`", "'"'"'"))')
             echo "- \`$F\`: $V" >> "$GITHUB_STEP_SUMMARY"
             [ $RC -eq 0 ] || FAIL=1
+            # which statement text an accepted proof was checked against (automerge.yml and the writer merge it only
+            # while main's Statements/<id>.lean is still that text)
+            if [ $RC -eq 0 ] && [ "${F%%/*}" = proofs ] && [ -f "Statements/$ID.lean" ]; then
+              printf '%s %s\n' "$ID" "$(sha256sum "Statements/$ID.lean" | cut -c1-64)" >> "$RUNNER_TEMP/checked.txt"
+            fi
           done < targets.txt
+          if [ "$EVENT" = pull_request ]; then
+            touch "$RUNNER_TEMP/checked.txt"
+            python3 -I - "$HEAD_SHA" "$RUNNER_TEMP/checked.txt" > lean-verdict.json <<'PY'
+          import json, sys
+          sha, path = sys.argv[1:3]
+          proofs = dict(l.split() for l in open(path, encoding="utf-8") if len(l.split()) == 2)
+          print(json.dumps({"head_sha": sha, "statements": proofs}, indent=2))
+          PY
+          fi
           # this job runs only when there is something to check: having audited nothing is a failure, never a pass
           if [ "$N" -ne "$(grep -c . targets.txt)" ] || [ "$N" -eq 0 ]; then echo "::error::audited $N of the Lean files to check"; exit 1; fi
           exit $FAIL
+      - name: Keep the checked statements for automerge.yml
+        if: github.event_name == 'pull_request' && hashFiles('lean-verdict.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 (the v4 tag on 9 Dec 2026)
+        with:
+          name: lean-verdict
+          path: lean-verdict.json
+          retention-days: 7
+          if-no-files-found: ignore
 
   evidence:
     needs: route
