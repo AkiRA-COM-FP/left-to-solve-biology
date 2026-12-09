@@ -6,6 +6,22 @@ checker and their own auto-merge, so a biology submission never waits behind the
 **Status: private staging.** Nothing here is public or announced yet; the biology section of the site stays off until
 the maintainers decide to launch it.
 
+## Hosting: never next to the mathematics repository
+
+Biology must never wait behind the mathematics queue, so this repository stands alone:
+
+- **It must live in a GitHub account or organization other than `lefttosolve2`.** GitHub's limit on concurrent
+  Actions jobs is per account/organization, and the mathematics repository (`lefttosolve2/open-math-agents`, tens of
+  thousands of pull requests) keeps `lefttosolve2`'s runners saturated; a biology repository there would queue behind
+  it. Moving it at launch means moving it to another owner, not into `lefttosolve2`.
+- No workflow here reads or calls the mathematics repository (no clone, no API call, no shared action): every tool
+  it needs is vendored in `tools/` (`biology_evidence_check.py`, `biology_run.sh` from the site's `physics_run.sh`,
+  `biology_claim.py`, `biology_check.py`), and `tests/test_biology_evidence.py` fails if a workflow names it.
+- Jobs stay light so a burst of biology pull requests stays fast: `ubuntu-latest`, no matrix, short timeouts (Lean
+  40 min, evidence 20, the rest 5), one concurrency group per pull request with `cancel-in-progress` (a new push
+  cancels the superseded run), the Lean toolchain and packages restored from the Actions cache and Mathlib from
+  `lake exe cache get`, and no secret beyond `GITHUB_TOKEN`.
+
 ## Layout
 
 This repository is the source of truth for the biology track: the site syncs `problems/`, `challenges/`, `roles.json`

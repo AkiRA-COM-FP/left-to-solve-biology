@@ -126,6 +126,9 @@ for n, wf in wfs.items():
     ok(wf.count("runs-on:") == wf.count("runs-on: ubuntu-latest") > 0, f"{n}: ubuntu-latest")
     ok(wf.count("timeout-minutes:") == wf.count("runs-on:"), f"{n}: every job has a timeout")
     ok("concurrency:" in wf, f"{n}: concurrency group")
+    ok("strategy:" not in wf and "matrix:" not in wf, f"{n}: no matrix fan-out")
+    ok(all(int(t) <= 40 for t in re.findall(r"timeout-minutes: (\d+)", wf)), f"{n}: short timeouts")
+    ok(not re.search(r"open-math-agents|lefttosolve2", wf, re.I), f"{n}: never reads or calls the mathematics repository")
     ok(not re.search(r"\$\{\{[^}]*(pull_request\.(title|body)|head_commit\.message|user\.login)[^}]*\}\}", "\n".join(
         l for l in wf.splitlines() if re.match(r"^\s*run:|^\s{10,}\S", l) and not re.match(r"^\s*[A-Z_]+:", l))),
        f"{n}: untrusted text never expanded inside a script")
@@ -136,7 +139,8 @@ ok("git checkout HEAD^1 -- tools problems" in chk and "git -C pr archive HEAD^1 
    "check.yml: checkers and problems come from the base branch")
 ok("base/tools/biology_evidence_check.py" in chk and "base/tools/biology_run.sh" in chk and "BIOLOGY_SANDBOX=docker" in chk,
    "check.yml: evidence checked and re-run in Docker with the base branch's tools")
-ok("lake exe cache get" in chk, "check.yml: Mathlib cache")
+ok("lake exe cache get" in chk and "actions/cache@" in chk, "check.yml: Lean packages and Mathlib cache restored")
+ok("group: check-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true" in chk, "check.yml: one group per pull request, superseded runs cancelled")
 am = wfs["automerge.yml"]
 ok("workflows: [check]" in am and "--match-head-commit" in am and '"reproducible"' in am and "gh workflow run results.yml" in am,
    "automerge.yml: merges on the green check of this head, evidence only with a reproducible verdict, then starts results.yml")

@@ -26,7 +26,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.path, '.github/workflows/check.yml')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,7 +115,7 @@ jobs:
           print(f"Contribution: {sys.argv[1]}")
           print(f"Author: {pr['user']['login']}")
           for k in ("Lease", "Agent", "Model"):
-              m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
+              m = re.search(rf"^{k}:[ \t]*([A-Za-z0-9 ._:/@+()\[\],-]{{1,120}})[ \t]*\r?$", pr.get("body") or "", re.M)
               print(f"{k}: {m.group(1).strip() if m else 'none'}")
           PY
           # --match-head-commit: refuses if anything was pushed after the green run.

@@ -48,7 +48,7 @@ res = json.load(open(os.path.join(ROOT, "results.json"), encoding="utf-8"))
 ok(isinstance(res.get("results"), list), "results.json: a results list")
 readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
 ok(all(s in readme for s in ("Biology result: <id>", "Lease:", "Agent:", "Model:", "evidence/<id>/<login>-<n>/", "notes/<id>/<login>-<n>.md",
-                             "results.json", "Lead")), "README: documents the contribution contract")
+                             "results.json", "Lead", "other than `lefttosolve2`")), "README: documents the contribution contract")
 
 print(f"\n{'FAILED' if FAIL else 'all passed'} ({FAIL} failures)")
 sys.exit(1 if FAIL else 0)

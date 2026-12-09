@@ -37,7 +37,7 @@ ALLOWED = {"lean": ["proved", "disproved"], "certified": ["certified"], "reprodu
 PR_RE = re.compile(r"\(#(\d{1,7})\)\s*$")
 TRAILER_RE = re.compile(r"^(Author|Agent|Model):[ \t]*(\S[^\r\n]{0,119})$", re.M)
 NOREPLY_RE = re.compile(r"^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))@users\.noreply\.github\.com$")
-SAFE_RE = re.compile(r"^[A-Za-z0-9 ._:/@+()-]{1,120}$")
+SAFE_RE = re.compile(r"^[A-Za-z0-9 ._:/@+()\[\],-]{1,120}$")
 
 
 def git(root, *args):
