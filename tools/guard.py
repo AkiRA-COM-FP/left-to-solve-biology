@@ -139,6 +139,15 @@ def static_problems(code, kind, pid, strings=()):
         errs.append("string literals are not allowed in a proof")
     elif any("{" in t for t in strings):
         errs.append("braces inside a string literal (interpolation) are not allowed")
+    # Section variables (proofs): the audit's `example : type_of% @_root_.Bio.<ident>.statement := _root_.Bio.<ident>.proof`
+    # is appended to this file, so it elaborates inside whatever scope the file leaves open. A `variable [h : Fact False]`
+    # left at the end (no `end` needed) is an instance-implicit variable with no dependencies: Lean includes it in every
+    # later declaration, the example included, so a proof of `[Fact False] → statement` passed as a proof of `statement`
+    # with no axiom at all. A proof states its own binders instead.
+    if kind == "proof":
+        for w in ("variable", "variables", "include", "omit"):
+            if re.search(r"(?<![\w.'!?])%s(?![\w'!?])" % w, code):
+                errs.append("forbidden in a proof: %s (put the binders in the theorem itself: the audit runs in this file's scope)" % w)
     for pat in BANNED_RE:
         m = re.search(pat, code)
         if m:

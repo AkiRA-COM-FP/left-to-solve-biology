@@ -96,6 +96,10 @@ for name, body in [
     ("MetaM", "def m : Lean.Meta.MetaM Unit := pure ()\n"),
     ("Lean.Elab", "open Lean.Elab.Command\n"),
     ("unterminated «", "def \u00abx := 1\n"),
+    ("variable [Fact False] left open", "variable [h : Fact False]\ntheorem demo : 1 = 2 := h.out.elim\n"),
+    ("section variable", "section\nvariable {n : Nat}\ntheorem demo : n = n := rfl\nend\n"),
+    ("include", "include h\n"),
+    ("omit", "omit h in\ntheorem demo : True := trivial\n"),
 ]:
     v = guard_static(PID, body)
     ok(v["verdict"] == "rejected", f"round 2: {name} is refused ({v['reason'][:70]})")
@@ -109,6 +113,7 @@ for name, body in [
     ("primed identifiers", "theorem demo (h' : True) : True := h'\n"),
     ("comment with quotes and elab", "-- \"elab\" in a comment\n/- r#\"x\"# -/\ntheorem demo : True := trivial\n"),
     ("lemma named partial_sum", "theorem partial_sum_ok : True := trivial\n"),
+    ("names containing variable", "theorem variable_free (x : Nat) : x = x := rfl\ndef h.variable := 1\n"),
 ]:
     v = guard_static(PID, body)
     ok(v["verdict"] == "accepted", f"round 2: no false positive on {name} ({v['reason'][:70]})")
@@ -118,6 +123,8 @@ v = guard_static_statement(SID, 'namespace Bio.x\ntheorem statement : "a" = "a" 
 ok(v["verdict"] == "accepted", f"round 2: a statement may hold a plain string ({v['reason'][:70]})")
 v = guard_static_statement(SID, 'namespace Bio.x\ndef s : String := s!"{by_elab pure default}"\ntheorem statement : True := sorry\nend Bio.x\n')
 ok(v["verdict"] == "rejected", "round 2: a statement may not interpolate a string")
+v = guard_static_statement(SID, 'variable (n : Nat)\ntheorem statement : n = n := sorry\n')
+ok(v["verdict"] == "accepted", "round 2: a statement may use section variables (they do not cross an import)")
 v = guard_static_statement(SID, '@[command_elab x] def f := 1\ntheorem statement : True := sorry\n')
 ok(v["verdict"] == "rejected", "round 2: a statement may not register an elaborator either")
 
