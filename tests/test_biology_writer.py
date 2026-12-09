@@ -132,6 +132,7 @@ class FakeGH:
 
     def __init__(self, maint, arts, prs):
         self.maint, self.arts, self.prs, self.calls, self.refuse = maint, arts, prs, [], {}
+        self.base = {}  # pull request -> the branch it targets now (default main)
 
     def __call__(self, args, stdin=None):
         self.calls.append(args)
@@ -141,6 +142,9 @@ class FakeGH:
             return 0, b"", ""
         if args[:1] == ["api"] and "/artifacts?" in args[1]:
             return 0, json.dumps({"artifacts": [a for a, _ in self.arts.values()]}).encode(), ""
+        if args[:1] == ["api"] and "/pulls/" in args[1]:
+            n = int(args[1].rsplit("/", 1)[1])
+            return 0, json.dumps({"state": "open", "base": {"ref": self.base.get(n, "main")}, "head": {"sha": f"{n:040x}"}}).encode(), ""
         if args[:1] == ["api"] and args[1].endswith("/zip"):
             return 0, self.arts[int(args[1].split("/")[-2])][1], ""
         if args[:2] == ["pr", "merge"]:
@@ -186,8 +190,10 @@ with tempfile.TemporaryDirectory() as tmp:
         13: (art(13, 103), zip_of(ticket(3, f"proofs/{LID}.lean", LID, "proof", 103))),
         14: (art(14, 107, head_repo="999"), zip_of(ticket(7, f"proofs/{LID}.lean", LID, "proof", 107))),  # a fork's forgery
         15: (art(15, 106), zip_of(ticket(6, f"proofs/{LID}.lean", LID, "proof", 999))),  # names another run
+        16: (art(16, 108), zip_of(ticket(10, "proofs/zzz-retargeted.lean", "zzz-retargeted", "proof", 108))),  # retargeted
     }
     gh = FakeGH(maint, arts, prs)
+    gh.base[10] = "desk-index"  # the author moved the validated pull request to another branch of the repository
     gh.refuse[5] = ["GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"]
     clock, logs = Clock(), []
     w = bw.Writer(work, "example/biology", REPO_ID, env={"WRITER_QUIET": "60", "WRITER_MAX_DELAY": "300", "WRITER_POLL": "30"},
@@ -196,7 +202,10 @@ with tempfile.TemporaryDirectory() as tmp:
     git(maint, "pull", "-q", "origin", "main")
     subjects = git(maint, "log", "--format=%s", "main").splitlines()
     ok(w.merged == [3, 5], f"merged oldest pull request first, after GitHub's transient refusal (got {w.merged})")
-    ok(w.left == [4], "the second proof of a problem is left: the first valid one won")
+    ok(w.left == [4, 10], f"the second proof of a problem is left: the first valid one won; a retargeted one too (got {w.left})")
+    ok(not any(c[:3] == ["pr", "merge", "10"] for c in gh.calls), "round 2: a pull request retargeted away from main is never merged")
+    ok(not any(c[:1] == ["api"] and c[1].endswith("/artifacts/14/zip") for c in gh.calls),
+       "round 2: a fork's merge-ticket artifact is not even downloaded")
     ok(subjects[:3] == ["results.json: regenerated from main [skip ci]", f"Biology result: {CID} (#5)", f"Biology result: {LID} (#3)"],
        f"one results.json commit for the batch, after the merges (got {subjects[:4]})")
     ok(set(gh.arts) == {14}, "decided tickets deleted, a foreign artifact left alone")
