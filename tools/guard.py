@@ -50,6 +50,12 @@ BANNED_RE = [
     r"\b(CommandElab|TermElab|Tactic|Macro|Delab|Unexpander)\s*:=", r"\bdbg\w*",
     r"\b(reduceBool|reduceNat|ofReduceBool|ofReduceNat|trustCompiler)\b", r"\bElab\.", r"\bLean\.(Elab|Meta|Compiler|Environment|IR|Parser)\b",
 ]
+# The meta-level namespaces themselves, outside the import lines. The names above can be reached without their prefix
+# (`open Lean Elab Command in`, then `getMainGoal`, `modifyEnv`, ``printAxioms`), and some tactics run a definition of
+# the file as tactic code (`aesop (add safe tactic foo)`): such a definition could register an elaborator through the
+# environment and forge the audit. A proof or a statement needs none of these namespaces, nor a name literal or a syntax
+# quotation (the backtick).
+BANNED_NS_RE = [r"\bLean\b", r"\bMathlib\b", r"\bBatteries\b", r"\bAesop\b", r"\bQq\b", r"\bProofWidgets\b", r"\bStd\.Tactic\b", "`"]
 # Attributes: an attribute can register a definition of the file as code Lean then runs while it elaborates the rest of
 # the file (@[command_elab], @[term_elab], @[tactic], @[macro], @[delab], @[app_unexpander], @[simproc], @[norm_num],
 # @[positivity], @[aesop ... tactic], @[env_linter], ...). Such code can read this very file (the secret marker included)
@@ -152,6 +158,11 @@ def static_problems(code, kind, pid, strings=()):
         m = re.search(pat, code)
         if m:
             errs.append("forbidden: %s" % m.group(0).strip())
+    body = re.sub(r"(?m)^\s*import\s+\S+[^\n]*$", "", code)
+    for pat in BANNED_NS_RE:
+        m = re.search(pat, body)
+        if m:
+            errs.append("forbidden outside the imports: %s (meta-level namespace, name literal or quotation)" % m.group(0))
     for m in re.finditer(r"@\[([^\]]*)\]", code):
         for a in m.group(1).split(","):
             if not ATTR_OK.match(a.strip()):
@@ -176,6 +187,15 @@ def static_problems(code, kind, pid, strings=()):
     for m in re.finditer(r"\bset_option\s+([^\s]+)", code):
         if not SET_OPTION_OK.match(m.group(1)):
             errs.append("set_option %s is not allowed" % m.group(1))
+    # Imports only as plain `import <module>` lines (the check below reads one module per line): no `public import`,
+    # `meta import` or `import runtime` of the module system, which the line check would not see.
+    for m in re.finditer(r"(?<![\w.'!?])import(?![\w'!?])", code):
+        a, b = code.rfind("\n", 0, m.start()) + 1, code.find("\n", m.end())
+        if not re.fullmatch(r"[ \t]*import[ \t]+[^\s]+[ \t]*", code[a:b if b >= 0 else len(code)]):
+            errs.append("an import must be a line of its own: import <module>")
+            break
+    if re.search(r"(?m)^\s*module\b", code):
+        errs.append("the module system (module, public/meta import) is not allowed")
     allowed_stmt = {"Statements.«%s»" % pid, "Statements." + ident_of(pid)} if kind == "proof" else set()
     for m in re.finditer(r"^\s*import\s+(\S+)", code, re.M):
         mod = m.group(1)

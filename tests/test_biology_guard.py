@@ -96,6 +96,15 @@ for name, body in [
     ("MetaM", "def m : Lean.Meta.MetaM Unit := pure ()\n"),
     ("Lean.Elab", "open Lean.Elab.Command\n"),
     ("unterminated «", "def \u00abx := 1\n"),
+    ("open Lean Elab, unprefixed meta", "open Lean Elab Tactic in\ndef foo := do let g \u2190 getMainGoal; g.admit\n"),
+    ("aesop tactic rule on a meta def", "open Lean in\ndef foo := modifyEnv id\ntheorem demo : True := by aesop (add safe tactic foo)\n"),
+    ("double-backtick name", "def k := ``printAxioms\n"),
+    ("public import", "module\npublic import Mathlib\ntheorem demo : True := trivial\n"),
+    ("two modules on one import line", "import Mathlib Foo\ntheorem demo : True := trivial\n"),
+    ("import runtime", "import runtime Foo\n"),
+    ("syntax quotation", "def q := `(tactic| rfl)\n"),
+    ("Mathlib meta namespace", "open Mathlib.Meta.NormNum in\ntheorem demo : True := trivial\n"),
+    ("\u00abLean\u00bb", "open \u00abLean\u00bb in\ntheorem demo : True := trivial\n"),
     ("variable [Fact False] left open", "variable [h : Fact False]\ntheorem demo : 1 = 2 := h.out.elim\n"),
     ("section variable", "section\nvariable {n : Nat}\ntheorem demo : n = n := rfl\nend\n"),
     ("include", "include h\n"),
@@ -113,6 +122,7 @@ for name, body in [
     ("primed identifiers", "theorem demo (h' : True) : True := h'\n"),
     ("comment with quotes and elab", "-- \"elab\" in a comment\n/- r#\"x\"# -/\ntheorem demo : True := trivial\n"),
     ("lemma named partial_sum", "theorem partial_sum_ok : True := trivial\n"),
+    ("Mathlib imports, Lean_style names", "import Mathlib.Data.Nat.Basic\nimport Mathlib\ntheorem Lean_style : True := trivial\n"),
     ("names containing variable", "theorem variable_free (x : Nat) : x = x := rfl\ndef h.variable := 1\n"),
 ]:
     v = guard_static(PID, body)
