@@ -15,6 +15,12 @@ want="lts-biology-run:$(sha256sum "$here/tools/biology_requirements.txt" | cut -
 o1=$(PATH="$t/fakedocker:$PATH" bash "$run" --build-image); o2=$(PATH="$t/fakedocker:$PATH" bash "$run" --build-image)
 if [ "$o1" = "$want" ] && [ "$o2" = "$want" ] && [ "$(grep -c '^build ' "$t/docker.log")" = 1 ]; then echo "ok   --build-image builds once and prints the tag"
 else echo "FAIL --build-image ($o1 / $o2): $(cat "$t/docker.log")"; fail=$((fail + 1)); fi
+# the Docker mode (round 4): a named container, removed on exit; the program killed 5 s after its time limit
+mkdir -p "$t/ev"; echo 'print(1)' > "$t/ev/run.py"; echo '{"interval": ["0", "1"]}' > "$t/ev/claim.json"; : > "$t/docker.log"
+PATH="$t/fakedocker:$PATH" BIOLOGY_SANDBOX=docker BIOLOGY_TIMEOUT=7 bash "$run" "$t/ev" > /dev/null 2>&1
+rl=$(grep '^run ' "$t/docker.log"); n=$(sed -n 's/.*--name \(lts-bio-run-[0-9]*-[0-9]*\) .*/\1/p' <<<"$rl")
+if [ -n "$n" ] && grep -q "timeout -k 5 7 python -I run.py$" <<<"$rl" && grep -qx "rm -f $n" "$t/docker.log"; then echo "ok   docker: a named container, removed on exit, killed after its limit"
+else echo "FAIL docker: name, removal or kill-after missing: $(cat "$t/docker.log")"; fail=$((fail + 1)); fi
 if ! unshare -rn true 2>/dev/null; then echo "skip: unshare -rn is not allowed here"; exit $((fail > 0)); fi
 case_dir() { mkdir -p "$t/$1"; printf '%s\n' "$2" > "$t/$1/run.py"; printf '%s\n' "$3" > "$t/$1/claim.json"; echo "$t/$1"; }
 check() {  # name, expected exit status, text the output must contain, folder
