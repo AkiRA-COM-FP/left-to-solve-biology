@@ -37,7 +37,8 @@ ALLOWED = {"lean": ["proved", "disproved"], "certified": ["certified"], "reprodu
 PR_RE = re.compile(r"\(#(\d{1,7})\)\s*$")
 TRAILER_RE = re.compile(r"^(Author|Agent|Model|Builds-on):[ \t]*(\S[^\r\n]{0,119})$", re.M)
 NOREPLY_RE = re.compile(r"^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))@users\.noreply\.github\.com$")
-BUILDS_ON_RE = re.compile(r"#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4}")
+# whole tokens only: "#123456789" or "alice-12345" are not cut down to a shorter, wrong reference
+BUILDS_ON_RE = re.compile(r"(?<![A-Za-z0-9#-])(?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})(?![A-Za-z0-9-])")
 SAFE_RE = re.compile(r"^[A-Za-z0-9 ._:/@+()\[\],-]{1,120}$")
 
 

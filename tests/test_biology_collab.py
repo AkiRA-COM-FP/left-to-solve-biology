@@ -105,6 +105,12 @@ ok(bw.BODY_LINE_RE.fullmatch("Builds-on: #12, alice-1"), "writer: Builds-on is a
 commit = ("c" * 40, "2026-12-09", f"Biology result: {PID} (#7)", "Author: bob\nAgent: claude-code\nModel: m\nBuilds-on: #3, alice-1, $(x)", "")
 m = br.meta(commit)
 ok(m.get("builds_on") == ["#3", "alice-1"], "results: builds_on lists the cited pull requests and contributions, nothing else")
+m = br.meta(("c" * 40, "2026-12-09", f"Biology result: {PID} (#7)", "Author: bob\nBuilds-on: #12345678, alice-12345, x#5, ##6, carol-2", ""))
+ok(m.get("builds_on") == ["carol-2"], "results: a too-long reference is dropped, never cut down to a shorter wrong one")
+# automerge.yml's ticket uses the same whole-token rule
+am = re.search(r're\.findall\(r"([^"]+)", m\.group\(1\)\)', wf["automerge.yml"]).group(1)
+ok(re.findall(am, "#12, bob-3, #99999999, dave-123456, $(x), alice-1") == ["#12", "bob-3", "alice-1"], "automerge.yml: Builds-on keeps whole references only")
+ok(am == br.BUILDS_ON_RE.pattern, "automerge.yml and biology_results.py read Builds-on with the same rule")
 m = br.meta(("c" * 40, "2026-12-09", f"Biology result: {PID} (#7)", "Author: bob", ""))
 ok("builds_on" not in m, "results: no Builds-on, no field")
 

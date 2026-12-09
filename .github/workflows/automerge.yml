@@ -154,7 +154,7 @@ jobs:
               lines.append(f"{k}: {v or 'none'}")
           # credit: the pull requests (#12) or contributions (alice-1) this one builds on, whitelisted one by one
           m = re.search(r"^Builds-on:[ \t]*([^\r\n]{1,300})$", pr.get("body") or "", re.M | re.I)
-          refs = re.findall(r"#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4}", m.group(1))[:8] if m else []
+          refs = re.findall(r"(?<![A-Za-z0-9#-])(?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})(?![A-Za-z0-9-])", m.group(1))[:8] if m else []
           if refs:
               lines.append(f"Builds-on: {', '.join(refs)}")
           print(json.dumps({"pr": int(n), "sha": sha, "kind": kind, "id": pid, "what": what, "run_id": int(run),
