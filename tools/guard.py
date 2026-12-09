@@ -9,8 +9,10 @@
 A proof is accepted only when all of these hold:
   1. the path is proofs/<id>.lean, problems/<id>.json exists and Statements/<id>.lean exists;
   2. the text, comments and strings removed, has no `sorry`, `admit`, `axiom`, `native_decide`, no
-     metaprogramming or syntax extension (macro, elab, syntax, notation, run_cmd, #eval, #exit, ...), no
-     `set_option` outside a short allowlist, and imports only Mathlib and the problem's statement module;
+     metaprogramming or syntax extension (macro, elab, syntax, notation, run_cmd, #eval, #exit, ...), no meta-level
+     API (IO, MetaM, Lean.Elab, MessageData, sorryAx, ...), no attribute beyond tags such as simp (an attribute such as
+     @[command_elab] or @[tactic] would run the file's own code), no string literal (in a proof; no interpolation in a
+     statement), no `set_option` outside a short allowlist, and imports only Mathlib and the problem's statement module;
   3. it compiles with `lake env lean`, followed by lines this script appends: an `example` that re-states the
      statement's exact type (`type_of% @_root_.Bio.<ident>.statement`) and must be closed by
      `_root_.Bio.<ident>.proof`, then a secret marker and `#print axioms _root_.Bio.<ident>.proof`;
@@ -37,6 +39,24 @@ FORBIDDEN = [
     "infix", "infixl", "infixr", "prefix", "postfix", "initialize", "builtin_initialize",
     "run_cmd", "run_tac", "run_elab", "run_meta", "by_elab",
 ]
+# Patterns refused anywhere in the code, ported from the maths lane's tools/lint.py (site main): the meta-level API that
+# only an elaborator could run (and that no proof needs), the axiom `sorryAx` named directly, the kernel/compiler
+# escape hatches, and option tricks. Most of it is inert without a way to register code, but every entry here is one
+# less thing the attribute allowlist below must be right about.
+BANNED_RE = [
+    r"\bsorryAx\b", r"\bmeta\b", r"\bpartial\b", r"\bunsafe\w*", r"\b(Base|E)?IO\b", r"\bd?simproc\w*", r"\bregister_\w+",
+    r"\bdeclare_\w+", r"\baddDecl\w*", r"\bwithOptions\b", r"\bskipKernel\w*", r"\bdebug\.", r"MessageData",
+    r"\b(MonadLog|logMessage|logInfo|logAt|logError|logWarning)\b", r"\b(CommandElabM|CoreM|TermElabM|MetaM|TacticM)\b",
+    r"\b(CommandElab|TermElab|Tactic|Macro|Delab|Unexpander)\s*:=", r"\bdbg\w*",
+    r"\b(reduceBool|reduceNat|ofReduceBool|ofReduceNat|trustCompiler)\b", r"\bElab\.", r"\bLean\.(Elab|Meta|Compiler|Environment|IR|Parser)\b",
+]
+# Attributes: an attribute can register a definition of the file as code Lean then runs while it elaborates the rest of
+# the file (@[command_elab], @[term_elab], @[tactic], @[macro], @[delab], @[app_unexpander], @[simproc], @[norm_num],
+# @[positivity], @[aesop ... tactic], @[env_linter], ...). Such code can read this very file (the secret marker included)
+# and log a forged `#print axioms` report at the audit's position, or replace the #print axioms elaborator outright.
+# So only attributes that merely tag a theorem or a definition are accepted, in @[...] and in `attribute [...]`.
+ATTR_OK = re.compile(r"^(local\s+|scoped\s+)?-?(simp|reducible|irreducible|instance|norm_cast|push_cast|ext|symm|refl|trans|"
+                     r"gcongr|fun_prop|nolint\s+[A-Za-z_ ]+)(\s+(high|low|mid|default|\d{1,4}))?$")
 SET_OPTION_OK = re.compile(r"^(maxHeartbeats|maxRecDepth|synthInstance\.maxHeartbeats|synthInstance\.maxSize|"
                            r"linter\.[A-Za-z0-9_.]+|pp\.[A-Za-z0-9_.]+|warningAsError|tactic\.hygienic)$")
 
@@ -45,11 +65,31 @@ def ident_of(pid):
     return pid.replace("-", "_")
 
 
-def strip_comments_and_strings(src):
-    """The code of a Lean file with comments, strings and char literals blanked (newlines kept)."""
+def strip_comments_and_strings(src, strings=None):
+    """The code of a Lean file with comments, strings and char literals blanked (newlines kept). The contents of every
+    string literal (plain or raw) are appended to `strings` when a list is given.
+
+    It must read the file the way Lean's lexer does, or code can hide from the checks: «...» identifiers are read before
+    comment markers (`def «/-»` is a definition, not a comment: the maths lane's 1 Dec desync), and raw strings
+    r"..." / r#"..."# end only at a quote followed by as many # (a plain-string reading ended `r#"""#` early)."""
     out, i, n = [], 0, len(src)
     while i < n:
-        if src.startswith("--", i):
+        if src[i] == "\u00ab":
+            j = src.find("\u00bb", i + 1)
+            if j < 0:
+                return None  # unterminated «identifier»
+            out.append(src[i:j + 1]); i = j + 1  # kept: an identifier is code, scanned like the rest
+        elif src[i] == "r" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'.!?\u00bb")) \
+                and re.match(r'r#*"', src[i:i + 300]):
+            hashes = re.match(r'r(#*)"', src[i:i + 300]).group(1)
+            start = i + 2 + len(hashes)
+            j = src.find('"' + hashes, start)
+            if j < 0:
+                return None  # unterminated raw string
+            if strings is not None:
+                strings.append(src[start:j])
+            out.append(' "" ' + "\n" * src.count("\n", start, j)); i = j + 1 + len(hashes)
+        elif src.startswith("--", i):
             j = src.find("\n", i)
             j = n if j < 0 else j
             i = j
@@ -69,12 +109,15 @@ def strip_comments_and_strings(src):
             out.append(" ")
         elif src[i] == '"':
             i += 1
+            start = i
             while i < n and src[i] != '"':
                 i += 2 if src[i] == "\\" else 1
             if i >= n:
                 return None  # unterminated string
+            if strings is not None:
+                strings.append(src[start:i])
+            out.append(' "" ' + "\n" * src.count("\n", start, i))
             i += 1
-            out.append(' "" ')
         elif src[i] == "'" and i + 2 < n and (src[i + 2] == "'" or (src[i + 1] == "\\" and i + 3 < n and src[i + 3] == "'")):
             # a char literal such as 'a' or '\n' (not a primed identifier like h')
             if i > 0 and (src[i - 1].isalnum() or src[i - 1] in "_'.!?"):
@@ -87,9 +130,30 @@ def strip_comments_and_strings(src):
     return "".join(out)
 
 
-def static_problems(code, kind, pid):
-    """Text checks on the comment-free code. kind: 'proof' or 'statement'."""
+def static_problems(code, kind, pid, strings=()):
+    """Text checks on the comment-free code. kind: 'proof' or 'statement'. strings: the file's string literals."""
     errs = []
+    # String literals: a proof needs none, and an interpolated one (s!"{...}", m!"...", throwError "...") holds terms the
+    # checks below never see (blanked with the string), e.g. a by_elab. A statement may hold plain text, never a brace.
+    if kind == "proof" and strings:
+        errs.append("string literals are not allowed in a proof")
+    elif any("{" in t for t in strings):
+        errs.append("braces inside a string literal (interpolation) are not allowed")
+    for pat in BANNED_RE:
+        m = re.search(pat, code)
+        if m:
+            errs.append("forbidden: %s" % m.group(0).strip())
+    for m in re.finditer(r"@\[([^\]]*)\]", code):
+        for a in m.group(1).split(","):
+            if not ATTR_OK.match(a.strip()):
+                errs.append("attribute @[%s] is not allowed (only tags such as simp, reducible, instance, ext)" % a.strip()[:60])
+    for m in re.finditer(r"(?<![\w.'!?])attribute(?![\w'!?])(\s*\[([^\]]*)\])?", code):
+        if m.group(1) is None:
+            errs.append("attribute without [...] is not allowed")
+            continue
+        for a in m.group(2).split(","):
+            if not ATTR_OK.match(a.strip()):
+                errs.append("attribute [%s] is not allowed (only tags such as simp, reducible, instance, ext)" % a.strip()[:60])
     for w in FORBIDDEN:
         if kind == "statement" and w == "sorry":
             continue
@@ -178,10 +242,11 @@ def main(argv):
         return verdict("rejected", "cannot read %s as UTF-8: %s" % (path, e), code=1)
     if len(src) > 500_000:
         return verdict("rejected", "file over 500 kB", code=1)
-    code = strip_comments_and_strings(src)
+    strings = []
+    code = strip_comments_and_strings(src, strings)
     if code is None:
-        return verdict("rejected", "unterminated comment or string", code=1)
-    errs = static_problems(code, kind, pid)
+        return verdict("rejected", "unterminated comment, string or \u00abidentifier\u00bb", code=1)
+    errs = static_problems(code, kind, pid, strings)
     want_decl = "Bio.%s.%s" % (ident, "proof" if kind == "proof" else "statement")
     if errs:
         return verdict("rejected", "; ".join(errs), code=1)

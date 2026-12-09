@@ -60,5 +60,66 @@ for body in ("theorem demo (h : True) : True := by by_cases hp : True <;> trivia
     ok(v["verdict"] == "accepted", f"no false positive ({body.splitlines()[0]!r})")
 
 print()
+
+def guard_static_statement(pid, body):
+    """guard.py --static-only on Statements/<pid>.lean holding `body`."""
+    with tempfile.TemporaryDirectory() as d:
+        for sub in ("problems", "Statements"):
+            os.makedirs(os.path.join(d, sub))
+        open(os.path.join(d, "problems", f"{pid}.json"), "w").write("{}")
+        open(os.path.join(d, "Statements", f"{pid}.lean"), "w").write(body)
+        r = subprocess.run([sys.executable, "-I", GUARD, "--static-only", "--root", d, f"Statements/{pid}.lean"],
+                           capture_output=True, text=True)
+        return json.loads(r.stdout)
+
+
+# Round 2 (9 Dec): code registered through an attribute runs at elaboration and can forge the axiom report (it can read
+# this file, the secret marker included, and log at the audit's position, or replace the #print axioms elaborator).
+# The lexer must also read «...» identifiers and raw strings as Lean does, and string interpolation hides terms.
+for name, body in [
+    ("@[command_elab]", "import Mathlib\nopen Lean Elab Command in\n@[command_elab Lean.Parser.Command.printAxioms] def f : CommandElab := fun _ => pure ()\n"),
+    ("@[tactic]", "@[tactic Lean.Parser.Tactic.decide] def t := 1\n"),
+    ("@[term_elab]", "@[term_elab x] def t := 1\n"),
+    ("@[delab]", "@[delab app.sorryAx] def t := 1\n"),
+    ("@[simp, norm_num]", "@[simp, norm_num x] def t := 1\n"),
+    ("@[aesop]", "@[aesop safe tactic] def t := 1\n"),
+    ("@[env_linter]", "@[env_linter] def t := 1\n"),
+    ("attribute [command_elab]", "def f := 1\nattribute [command_elab Lean.Parser.Command.printAxioms] f\n"),
+    ("attribute [local tactic]", "def f := 1\nattribute [local tactic x] f\n"),
+    ("sorryAx", "theorem demo : False := sorryAx _ false\n"),
+    ("«/-» desync", "def \u00ab/-\u00bb := 1\nelab x : term => pure default\ndef \u00ab-/\u00bb := 2\n"),
+    ("«--» desync", "def \u00ab--\u00bb := 1 elab\n"),
+    ("raw string desync", 'def a := r#"""#\nelab x : term => pure default\ndef b := r#"""#\n'),
+    ("interpolated by_elab", 'def demo : String := s!"{toString (by_elab pure (Lean.mkNatLit 1) : Nat)}"\n'),
+    ("plain string in a proof", 'def demo : String := "x"\n'),
+    ("IO", "def hello : IO Unit := pure ()\n"),
+    ("MetaM", "def m : Lean.Meta.MetaM Unit := pure ()\n"),
+    ("Lean.Elab", "open Lean.Elab.Command\n"),
+    ("unterminated «", "def \u00abx := 1\n"),
+]:
+    v = guard_static(PID, body)
+    ok(v["verdict"] == "rejected", f"round 2: {name} is refused ({v['reason'][:70]})")
+
+for name, body in [
+    ("@[simp]", "@[simp] theorem demo : True := trivial\n"),
+    ("@[simp high, reducible]", "@[simp high, reducible] def demo := 1\n"),
+    ("attribute [local simp]", "theorem t : True := trivial\nattribute [local simp] t\nattribute [-simp] t\n"),
+    ("«odd name»", "theorem \u00abodd name\u00bb : True := trivial\n"),
+    ("char literal", "def c : Char := 'a'\ndef d : Char := '\\''\n"),
+    ("primed identifiers", "theorem demo (h' : True) : True := h'\n"),
+    ("comment with quotes and elab", "-- \"elab\" in a comment\n/- r#\"x\"# -/\ntheorem demo : True := trivial\n"),
+    ("lemma named partial_sum", "theorem partial_sum_ok : True := trivial\n"),
+]:
+    v = guard_static(PID, body)
+    ok(v["verdict"] == "accepted", f"round 2: no false positive on {name} ({v['reason'][:70]})")
+
+SID = PID
+v = guard_static_statement(SID, 'namespace Bio.x\ntheorem statement : "a" = "a" := sorry\nend Bio.x\n')
+ok(v["verdict"] == "accepted", f"round 2: a statement may hold a plain string ({v['reason'][:70]})")
+v = guard_static_statement(SID, 'namespace Bio.x\ndef s : String := s!"{by_elab pure default}"\ntheorem statement : True := sorry\nend Bio.x\n')
+ok(v["verdict"] == "rejected", "round 2: a statement may not interpolate a string")
+v = guard_static_statement(SID, '@[command_elab x] def f := 1\ntheorem statement : True := sorry\n')
+ok(v["verdict"] == "rejected", "round 2: a statement may not register an elaborator either")
+
 print("all passed (0 failures)" if not FAIL else f"FAILED ({FAIL} failures)")
 sys.exit(1 if FAIL else 0)
