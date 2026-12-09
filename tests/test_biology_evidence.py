@@ -140,7 +140,7 @@ head = chk.split("jobs:")[0]
 perms = head.split("permissions:\n", 1)[1].split("concurrency:")[0]
 ok(perms.startswith("  contents: read\n") and ": write" not in perms, "check.yml: read-only token")
 ok(chk.count("actions/checkout@") == chk.count("persist-credentials: false"), "check.yml: checkouts keep no credentials")
-ok("git checkout HEAD^1 -- tools problems" in chk and 'git -C pr archive "$BASE" tools problems Statements' in chk
+ok("git -C pr checkout HEAD^1 -- tools problems" in chk and "git checkout -q --detach HEAD^1" in chk and "git clean -ffdxq" in chk and 'git -C pr archive "$BASE" tools problems Statements' in chk
    and "git -C pr archive HEAD^1 tools problems Statements" in chk and "git -C pr show HEAD^1:tools/biology_cap.py" in chk,
    "check.yml: checkers and problems come from the base branch")
 ok("base/tools/biology_evidence_check.py" in chk and "base/tools/biology_run.sh" in chk and "BIOLOGY_SANDBOX=docker" in chk,

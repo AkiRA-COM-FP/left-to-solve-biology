@@ -173,11 +173,23 @@ jobs:
           LEAN: ${{ needs.route.outputs.lean }}
         run: |
           set -euo pipefail
-          # The checker, the problems and the Lean pins come from the base branch, never from the pull request.
-          [ "$EVENT" != pull_request ] || git checkout HEAD^1 -- tools problems lakefile.toml lake-manifest.json lean-toolchain
-          printf '%s' "$LEAN" | tr ' ' '\n' > targets.txt
+          L="$RUNNER_TEMP/targets.txt"
+          # (one file per line, the last one ended too: `read` skips a last line without its newline, and the compile
+          # step then audited nothing for a pull request with one proof, and passed)
+          printf '%s\n' "$LEAN" | tr ' ' '\n' > "$L"
           # whitelisted again here (defence in depth: the route job already refused anything else)
-          if grep -Evq '^(proofs|Statements)/[a-z0-9][a-z0-9-]{2,99}\.lean$' targets.txt; then echo "::error::bad file list"; exit 1; fi
+          if grep -Evq '^(proofs|Statements)/[a-z0-9][a-z0-9-]{2,99}\.lean$' "$L"; then echo "::error::bad file list"; exit 1; fi
+          # The checker, the problems, the Lean pins and every other file come from the base branch, never from the pull
+          # request: the tree is the base's, plus only the Lean files to check. (Restoring a few paths was not enough: a
+          # file the pull request adds stays, and a lakefile.lean added at the root is Lean code Lake runs before
+          # lakefile.toml, so it could rewrite tools/guard.py before the audit.)
+          if [ "$EVENT" = pull_request ]; then
+            MERGE=$(git rev-parse HEAD)
+            git checkout -q --detach HEAD^1
+            git clean -ffdxq
+            while IFS= read -r F; do mkdir -p "$(dirname "$F")"; git show "$MERGE:$F" > "$F"; done < "$L"
+          fi
+          cp "$L" targets.txt
           echo "Lean files to check: $(wc -l < targets.txt)"
       # Restore only: the cache is filled on main by warm-cache.yml, which every pull request can read. A cache saved
       # from a pull request is visible to that pull request alone and, at several GB a copy, thousands of them would
@@ -204,9 +216,10 @@ jobs:
       - name: Compile and audit
         run: |
           set -uo pipefail
-          FAIL=0
+          FAIL=0 N=0
           echo "### Lean check" >> "$GITHUB_STEP_SUMMARY"
-          while IFS= read -r F; do
+          while IFS= read -r F || [ -n "$F" ]; do
+            N=$((N + 1))
             ID=$(basename "$F" .lean)
             echo "::group::$F"
             # The statement module a proof imports (or the statement itself) is built first: one module, not the library.
@@ -222,6 +235,8 @@ jobs:
             echo "- \`$F\`: $V" >> "$GITHUB_STEP_SUMMARY"
             [ $RC -eq 0 ] || FAIL=1
           done < targets.txt
+          # this job runs only when there is something to check: having audited nothing is a failure, never a pass
+          if [ "$N" -ne "$(grep -c . targets.txt)" ] || [ "$N" -eq 0 ]; then echo "::error::audited $N of the Lean files to check"; exit 1; fi
           exit $FAIL
 
   evidence:
