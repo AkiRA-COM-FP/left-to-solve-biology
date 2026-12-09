@@ -21,8 +21,11 @@ def ok(cond, name):
     FAIL += not cond
 
 
-def guard_static(pid, body):
-    """Run guard.py --static-only on proofs/<pid>.lean holding `body`, in a throw-away root. Returns the verdict dict."""
+def guard_static(pid, body, add_import=True):
+    """Run guard.py --static-only on proofs/<pid>.lean holding `body`, in a throw-away root. Returns the verdict dict.
+    The statement's import is put first unless add_import is False (a proof must import its statement)."""
+    if add_import:
+        body = "import Statements.\u00ab%s\u00bb\n" % pid + body
     with tempfile.TemporaryDirectory() as d:
         for sub in ("problems", "Statements", "proofs"):
             os.makedirs(os.path.join(d, sub))
@@ -128,6 +131,24 @@ for name, body in [
 ]:
     v = guard_static(PID, body)
     ok(v["verdict"] == "accepted", f"round 2: no false positive on {name} ({v['reason'][:70]})")
+
+# Round 3 (9 Dec): a proof that does not import its statement can declare a `Bio.<ident>.statement` of its own, and the
+# appended audit (which names `_root_.Bio.<ident>.statement`) checked the proof against that one. Demonstrated with Lean:
+# `namespace Bio.x / theorem statement : True := trivial / theorem proof : True := trivial` was accepted.
+IDENT = PID.replace("-", "_")
+FORGED = "namespace Bio.%s\ntheorem statement : True := trivial\ntheorem proof : True := trivial\nend Bio.%s\n" % (IDENT, IDENT)
+v = guard_static(PID, FORGED, add_import=False)
+ok(v["verdict"] == "rejected" and "must import its statement" in v["reason"], "round 3: a proof without its statement's import is refused")
+v = guard_static(PID, "import Mathlib\n" + FORGED, add_import=False)
+ok(v["verdict"] == "rejected", "round 3: importing only Mathlib is not enough")
+v = guard_static(PID, "import Statements.%s\n" % IDENT + FORGED, add_import=False)
+ok(v["verdict"] == "rejected", "round 3: Statements.<ident> (another module) is not the statement's import")
+v = guard_static(PID, "import Mathlib\nimport Statements.\u00ab%s\u00bb\ntheorem demo : True := trivial\n" % PID, add_import=False)
+ok(v["verdict"] == "accepted", "round 3: Mathlib then the statement's import is accepted")
+v = guard_static("plainid", "import Statements.plainid\ntheorem demo : True := trivial\n", add_import=False)
+ok(v["verdict"] == "accepted", "round 3: an id with no hyphen may be imported without guillemets")
+src = open(GUARD, encoding="utf-8").read()
+ok(":= @_root_.Bio.{i}.proof" in src, "round 3: the appended example names the proof with @ (no instance filled from this file)")
 
 SID = PID
 v = guard_static_statement(SID, 'namespace Bio.x\ntheorem statement : "a" = "a" := sorry\nend Bio.x\n')

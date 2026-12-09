@@ -15,7 +15,7 @@ A proof is accepted only when all of these hold:
      statement), no `set_option` outside a short allowlist, and imports only Mathlib and the problem's statement module;
   3. it compiles with `lake env lean`, followed by lines this script appends: an `example` that re-states the
      statement's exact type (`type_of% @_root_.Bio.<ident>.statement`) and must be closed by
-     `_root_.Bio.<ident>.proof`, then a secret marker and `#print axioms _root_.Bio.<ident>.proof`;
+     `@_root_.Bio.<ident>.proof`, then a secret marker and `#print axioms _root_.Bio.<ident>.proof`;
   4. after the marker there is exactly one axiom report, from the appended command, listing only
      propext, Classical.choice and Quot.sound.
 Exit status: 0 accepted, 1 rejected, 2 checker fault.
@@ -197,7 +197,17 @@ def static_problems(code, kind, pid, strings=()):
             break
     if re.search(r"(?m)^\s*module\b", code):
         errs.append("the module system (module, public/meta import) is not allowed")
-    allowed_stmt = {"Statements.«%s»" % pid, "Statements." + ident_of(pid)} if kind == "proof" else set()
+    # A proof must import its own statement module. Without it, the file could declare a `Bio.<ident>.statement` of its
+    # own (`theorem statement : True := trivial`), and the appended audit, which names `_root_.Bio.<ident>.statement`,
+    # would then check the proof against that one: any problem "proved" with no axiom (round 3, 9 Dec). With the import,
+    # a second declaration of that name is a Lean error ("already declared"). Only the module Statements/<id>.lean
+    # builds is accepted: `Statements.«<id>»`, or `Statements.<id>` when the id is a plain identifier (no hyphen);
+    # `Statements.<ident>` (hyphens as underscores) would name another file.
+    allowed_stmt = {"Statements.«%s»" % pid} | ({"Statements." + pid} if "-" not in pid else set()) if kind == "proof" else set()
+    if kind == "proof":
+        mods = re.findall(r"(?m)^[ \t]*import[ \t]+(\S+)", code)
+        if not any(mod in allowed_stmt for mod in mods):
+            errs.append("a proof must import its statement: import Statements.«%s»" % pid)
     for m in re.finditer(r"^\s*import\s+(\S+)", code, re.M):
         mod = m.group(1)
         if mod == "Mathlib" or mod.startswith("Mathlib.") or mod.startswith("Biology.") or mod == "Biology" or mod in allowed_stmt:
@@ -285,7 +295,9 @@ def main(argv):
 
     nonce = "BIO_AUDIT_" + secrets.token_hex(16)
     if kind == "proof":
-        tail = ("\nexample : type_of% @_root_.Bio.{i}.statement := _root_.Bio.{i}.proof\n"
+        # `@` on the proof too: without it, instance-implicit binders of the proof would be filled from instances this
+        # file declares, and those instances' axioms are not in the audited `#print axioms _root_.Bio.<ident>.proof`.
+        tail = ("\nexample : type_of% @_root_.Bio.{i}.statement := @_root_.Bio.{i}.proof\n"
                 "#print \"{n}\"\n#print axioms _root_.Bio.{i}.proof\n").format(i=ident, n=nonce)
     else:
         tail = "\n#check @_root_.Bio.{i}.statement\n#print \"{n}\"\n#print axioms _root_.Bio.{i}.statement\n".format(i=ident, n=nonce)
