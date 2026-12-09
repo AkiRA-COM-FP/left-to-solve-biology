@@ -11,7 +11,8 @@ writers lost to each other all day. Here:
     when a pull request may be merged, leaves a merge ticket: an artifact "merge-ticket" with the pull request, the
     head commit it validated, the commit subject and body; then it starts this workflow;
   - this script (never two at once) takes every ticket, oldest pull request first, merges each with
-    --match-head-commit (nothing pushed after the validation can slip in), skips one whose proof or evidence folder is
+    --match-head-commit (nothing pushed after the validation can slip in), skips a proof whose Statements/<id>.lean on
+    main is no longer the text the check compiled it against (the ticket's sha256), skips one whose proof or evidence folder is
     already on main (the first valid pull request for a problem's proof or a folder wins; nothing is ever replaced or
     rewritten), retries GitHub's transient refusals, and deletes the ticket once decided;
   - results.json is regenerated after a quiet period (no merge for WRITER_QUIET seconds, default 60) or at least
@@ -28,6 +29,7 @@ WRITER_MAX_RUN (1200 s, then the next run goes on). Outside GitHub Actions --roo
 checkout's branch to the remote's).
 """
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -49,6 +51,7 @@ WHAT_RE = re.compile(rf"(proofs/{ID}\.lean|evidence/{ID}/[A-Za-z0-9-]+-[0-9]+)")
 BODY_LINE_RE = re.compile(r"(Contribution|Author|Lease|Agent|Model): [A-Za-z0-9 ._:/@+()\[\],-]{1,120}"
                           r"|Builds-on: (?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})(?:, (?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})){0,7}")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
+STMT_RE = re.compile(r"[0-9a-f]{64}")
 COMMIT_MSG = "results.json: regenerated from main [skip ci]"
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 
@@ -156,6 +159,10 @@ def parse_ticket(artifact, data, repo_id, now, max_age):
         return None, "kind and path disagree"
     if t.get("subject") != f"Biology result: {pid} (#{pr})":
         return None, "bad subject"
+    # a proof's ticket names the statement it was checked against (sha256 of Statements/<id>.lean): merged only while main
+    # still has that text (merge below); a ticket without it predates the rule and is validated again
+    if kind == "proof" and not (isinstance(t.get("statement"), str) and STMT_RE.fullmatch(t["statement"])):
+        return None, "no statement fingerprint"
     body = t.get("body")
     if not isinstance(body, str) or len(body) > 2000 or not all(BODY_LINE_RE.fullmatch(l) for l in body.splitlines()):
         return None, "bad body"
@@ -206,6 +213,12 @@ class Writer:
     def on_main(self, what):
         """Is this proof file or evidence folder already on main (as last fetched)?"""
         return bool(self.git("ls-tree", "--name-only", f"origin/{self.branch}", "--", what).stdout.strip())
+
+    def statement_on_main(self, pid):
+        """sha256 of main's Statements/<id>.lean (as last fetched), or None when main has none."""
+        p = subprocess.run(["git", "-C", self.root, "show", f"origin/{self.branch}:Statements/{pid}.lean"],
+                           capture_output=True, timeout=120)
+        return hashlib.sha256(p.stdout).hexdigest() if p.returncode == 0 else None
 
     # ---- tickets
     def tickets(self):
@@ -263,6 +276,12 @@ class Writer:
         if self.on_main(t["what"]):
             self.log(f"#{t['pr']}: {t['what']} is already on main (an earlier pull request was first): left as it is")
             self.status(t["sha"], "failure", f"superseded: {t['what']} is already on main (an earlier pull request was first)")
+            return "final"
+        proof = re.fullmatch(rf"proofs/({ID})\.lean", str(t.get("what", "")))
+        if (proof or t.get("kind") == "proof") and (not proof or self.statement_on_main(proof.group(1)) != t.get("statement")):
+            pid = proof.group(1) if proof else "?"
+            self.log(f"#{t['pr']}: Statements/{pid}.lean changed since the check: not merged")
+            self.status(t["sha"], "failure", f"not merged: Statements/{pid}.lean changed since the check; re-run the check")
             return "final"
         # The pull request as it is now: still open, still at the validated head and still against main. --match-head-commit
         # covers the head only; an author can retarget a pull request to another branch after its validation (any branch

@@ -3,6 +3,7 @@
 (the per-author cap), on throw-away git repositories with a fake `gh`. No network.
 Run: python3 -I tests/test_biology_writer.py
 Every proof, program and pull request here is a clearly marked EXAMPLE, not a contribution."""
+import hashlib
 import io
 import json
 import os
@@ -64,10 +65,16 @@ def zip_of(obj, name="ticket.json"):
     return b.getvalue()
 
 
+STMT_TEXT = "-- EXAMPLE statement\n"
+STMT_SHA = hashlib.sha256(STMT_TEXT.encode()).hexdigest()
+
+
 def ticket(pr, what, pid, kind, run_id, sha=None, **kw):
     t = {"pr": pr, "sha": sha or f"{pr:040x}", "kind": kind, "id": pid, "what": what, "run_id": run_id,
          "subject": f"Biology result: {pid} (#{pr})", "created": int(NOW) - 10,
          "body": f"Contribution: {what}\nAuthor: alice\nLease: none\nAgent: claude-code\nModel: claude-opus-5-5"}
+    if kind == "proof":
+        t["statement"] = STMT_SHA
     t.update(kw)
     return t
 
@@ -89,6 +96,9 @@ ok(bw.parse_ticket(art(1, 77), zip_of(dict(GOOD, what="proofs/other-one.lean")),
 ok(bw.parse_ticket(art(1, 77), zip_of(dict(GOOD, created=int(NOW) - 7200)), REPO_ID, NOW, 3600)[1] == "stale ticket", "ticket: a stale ticket is dropped")
 ok(bw.parse_ticket(art(1, 77), zip_of("not json"), REPO_ID, NOW, 3600)[0] is None, "ticket: unreadable refused")
 ok(bw.parse_ticket(art(1, 77), b"garbage", REPO_ID, NOW, 3600)[0] is None, "ticket: not a zip refused")
+NOSTMT = {k: v for k, v in GOOD.items() if k != "statement"}
+ok(bw.parse_ticket(art(1, 77), zip_of(NOSTMT), REPO_ID, NOW, 3600)[1] == "no statement fingerprint", "round 4: a proof ticket names the statement it was checked against")
+ok(bw.parse_ticket(art(1, 77), zip_of(dict(GOOD, statement="abc")), REPO_ID, NOW, 3600)[0] is None, "round 4: the statement fingerprint is a sha256")
 
 # --- per-author cap
 items = [{"number": n, "user": {"login": "Alice"}, "pull_request": {}} for n in range(1, 12)] + \
@@ -110,6 +120,8 @@ for f in sorted(os.listdir(os.path.join(ROOT, "problems"))):
     p = json.load(open(os.path.join(ROOT, "problems", f), encoding="utf-8"))
     probs.setdefault(p["verify"], p)
 CID, LID = probs["certified"]["id"], probs["lean"]["id"]
+LID2 = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "problems"))
+              if json.load(open(os.path.join(ROOT, "problems", f), encoding="utf-8"))["verify"] == "lean" and f[:-5] != LID)[0]
 README = "EXAMPLE ONLY. " + "x" * 220
 ENV = dict(os.environ, GIT_AUTHOR_NAME="x", GIT_COMMITTER_NAME="x", GIT_AUTHOR_EMAIL="x@example.com", GIT_COMMITTER_EMAIL="x@example.com")
 for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
@@ -177,12 +189,14 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True, env=ENV)
     subprocess.run(["git", "clone", "-q", origin, maint], check=True, env=ENV, capture_output=True)
     shutil.copytree(os.path.join(ROOT, "problems"), os.path.join(maint, "problems"))
-    write(maint, {"results.json": json.dumps({"_doc": "x", "results": []}) + "\n"})
+    write(maint, {"results.json": json.dumps({"_doc": "x", "results": []}) + "\n", f"Statements/{LID}.lean": STMT_TEXT,
+                  f"Statements/{LID2}.lean": "-- EXAMPLE statement, corrected after the check\n"})
     git(maint, "add", "-A"); git(maint, "commit", "-q", "-m", "init"); git(maint, "push", "-q", "origin", "HEAD:main")
     subprocess.run(["git", "clone", "-q", origin, work], check=True, env=ENV, capture_output=True)
 
     D = f"evidence/{CID}/alice-1"
     prs = {3: {f"proofs/{LID}.lean": "-- EXAMPLE proof\n"}, 4: {f"proofs/{LID}.lean": "-- EXAMPLE other proof\n"},
+           20: {f"proofs/{LID2}.lean": "-- EXAMPLE proof of the old statement\n"},
            5: {f"{D}/run.py": "print('{\"interval\": [\"1/3\", \"1/2\"]}')\n", f"{D}/claim.json": '{"interval": ["1/4", "1/2"]}', f"{D}/README.md": README}}
     arts = {
         11: (art(11, 105), zip_of(ticket(5, D, CID, "evidence", 105))),
@@ -191,6 +205,7 @@ with tempfile.TemporaryDirectory() as tmp:
         14: (art(14, 107, head_repo="999"), zip_of(ticket(7, f"proofs/{LID}.lean", LID, "proof", 107))),  # a fork's forgery
         15: (art(15, 106), zip_of(ticket(6, f"proofs/{LID}.lean", LID, "proof", 999))),  # names another run
         16: (art(16, 108), zip_of(ticket(10, "proofs/zzz-retargeted.lean", "zzz-retargeted", "proof", 108))),  # retargeted
+        17: (art(17, 109), zip_of(ticket(20, f"proofs/{LID2}.lean", LID2, "proof", 109))),  # statement changed since the check
     }
     gh = FakeGH(maint, arts, prs)
     gh.base[10] = "desk-index"  # the author moved the validated pull request to another branch of the repository
@@ -202,7 +217,10 @@ with tempfile.TemporaryDirectory() as tmp:
     git(maint, "pull", "-q", "origin", "main")
     subjects = git(maint, "log", "--format=%s", "main").splitlines()
     ok(w.merged == [3, 5], f"merged oldest pull request first, after GitHub's transient refusal (got {w.merged})")
-    ok(w.left == [4, 10], f"the second proof of a problem is left: the first valid one won; a retargeted one too (got {w.left})")
+    ok(w.left == [4, 10, 20], f"the second proof of a problem is left: the first valid one won; a retargeted one too; one checked against an older statement too (got {w.left})")
+    ok(not any(c[:3] == ["pr", "merge", "20"] for c in gh.calls), "round 4: a proof checked against an older statement is never merged")
+    ok(any(c[:1] == ["api"] and any(x.endswith(f"/statuses/{20:040x}") for x in c) and any("changed since the check" in x for x in c) for c in gh.calls),
+       "round 4: its author is told to re-run the check (commit status)")
     ok(not any(c[:3] == ["pr", "merge", "10"] for c in gh.calls), "round 2: a pull request retargeted away from main is never merged")
     ok(not any(c[:1] == ["api"] and c[1].endswith("/artifacts/14/zip") for c in gh.calls),
        "round 2: a fork's merge-ticket artifact is not even downloaded")
@@ -210,7 +228,8 @@ with tempfile.TemporaryDirectory() as tmp:
        f"one results.json commit for the batch, after the merges (got {subjects[:4]})")
     ok(set(gh.arts) == {14}, "decided tickets deleted, a foreign artifact left alone")
     res = json.load(open(os.path.join(maint, "results.json")))["results"]
-    ok([(r["path"], r["pr"], r["by"]) for r in res] == [(f"{D}/", 5, ["alice"])], "results.json lists the merged computation")
+    ok([(r["path"], r["pr"], r["by"]) for r in res if r["verify"] == "certified"] == [(f"{D}/", 5, ["alice"])], "results.json lists the merged computation")
+    ok([(r["problem"], r["pr"]) for r in res if r["verify"] == "lean"] == [(LID, 3)], "results.json lists the merged proof (its statement is on main)")
     merge_calls = [c for c in gh.calls if c[:2] == ["pr", "merge"]]
     ok(all("--match-head-commit" in c and "--squash" in c for c in merge_calls), "every merge is a squash bound to the validated head")
     ok(any("quiet" in l or "results.json updated" in l for l in logs) and w.published == 1, "results.json published once")
@@ -242,7 +261,7 @@ cd {maint} && mkdir -p evidence/{CID}/bob-1 && printf 'print(1)\\n' > evidence/{
     res = json.load(open(os.path.join(maint, "results.json")))["results"]
     ok(os.path.exists(flag) and log[0].startswith("results.json") and log[1] == f"Biology result: {CID} (#9)" and log[2] == f"Biology result: {CID} (#8)",
        f"a lost race is fetched, regenerated and pushed again on top, never forced (got {log[:3]})")
-    ok(sorted(r["pr"] for r in res) == [5, 8, 9], "results.json includes the commit that won the race")
+    ok(sorted(r["pr"] for r in res if r["verify"] == "certified") == [5, 8, 9], "results.json includes the commit that won the race")
     ok(any("push refused (race)" in l for l in logs), "the race was seen as a race")
     ok(git(origin, "rev-list", "--count", "main").strip() == git(maint, "rev-list", "--count", "main").strip()
        and git(origin, "rev-list", "--merges", "--count", "main").strip() == "0", "history linear, nothing rewritten")

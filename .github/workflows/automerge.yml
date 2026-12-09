@@ -2,7 +2,9 @@
 # person, and if so hands it to writer.yml (the one job that writes main) as a merge ticket. It may be merged if and
 # only if check.yml passed on its current head and it is one of:
 #   a proof        exactly one new file, proofs/<problem id>.lean (compiled and audited by the check job), for a problem
-#                  that has no proof on main yet (the first valid proof wins; a change to a merged proof is a maintainer's);
+#                  that has no proof on main yet (the first valid proof wins; a change to a merged proof is a maintainer's),
+#                  checked against the Statements/<id>.lean main has now (the check's artifact lean-verdict; the writer
+#                  checks it again just before the merge);
 #   a computation  exactly one new folder evidence/<id>/<login>-<n>/ with run.py, claim.json and README.md (and at most
 #                  the matching notes/<id>/<login>-<n>.md), not on main yet, for a problem whose contract is `certified`,
 #                  opened by <login>, titled "Biology result: <id>", whose re-run in the sandbox gave the verdict
@@ -41,6 +43,7 @@ jobs:
           sparse-checkout: |
             problems
             tools
+            Statements
       - name: Validate a proof or a reproducible certified computation
         id: decide
         env:
@@ -127,6 +130,23 @@ jobs:
           print("evidence", pid, f"evidence/{pid}/{login}-{n}")
           PY
           read -r KIND ID WHAT < kind.txt
+          STMT=
+          if [ "$KIND" = proof ]; then
+            # the statement text the check job compiled the proof against (its artifact lean-verdict, written after the
+            # audit) must still be main's: a proof checked against an older statement is checked again, never merged
+            gh run download "$RUN_ID" --repo "$REPO" -n lean-verdict -D lean || { echo "no Lean verdict for run $RUN_ID: left for a maintainer"; echo "no record of the statement checked: re-run the check" > decision.txt; exit 0; }
+            python3 -I - "$SHA" "$ID" > stmt.txt <<'PY' || { echo "the statement changed since the check: left for a maintainer"; echo "Statements/$ID.lean changed since the check: re-run the check" > decision.txt; exit 0; }
+          import hashlib, json, re, sys
+          sha, pid = sys.argv[1:3]
+          v = json.load(open("lean/lean-verdict.json", encoding="utf-8"))
+          want = (v.get("statements") or {}).get(pid) if v.get("head_sha") == sha else None
+          now = hashlib.sha256(open(f"Statements/{pid}.lean", "rb").read()).hexdigest()
+          if not (isinstance(want, str) and re.fullmatch(r"[0-9a-f]{64}", want) and want == now):
+              sys.exit(1)
+          print(now)
+          PY
+            STMT=$(cat stmt.txt)
+          fi
           if [ "$KIND" = evidence ]; then
             # the evidence job's verdict for this exact head (written by the base branch's tools, never by the program)
             gh run download "$RUN_ID" --repo "$REPO" -n evidence-verdict -D verdict || { echo "no verdict for run $RUN_ID: left for a maintainer"; echo "no sandbox verdict for this run: re-run the check" > decision.txt; exit 0; }
@@ -144,11 +164,12 @@ jobs:
           # The merge ticket. The squash commit carries what tools/biology_results.py reads: "(#N)" in the subject, the
           # author and the contract lines.
           mkdir ticket
-          python3 -I - "$KIND" "$ID" "$WHAT" "$N" "$SHA" "$OWN_RUN" > ticket/ticket.json <<'PY'
+          python3 -I - "$KIND" "$ID" "$WHAT" "$N" "$SHA" "$OWN_RUN" "$STMT" > ticket/ticket.json <<'PY'
           import json, re, sys, time
           sys.path.insert(0, "tools")
           import biology_lease  # main's: a lease id is a credential, only its first 8 hex digits are published
           kind, pid, what, n, sha, run = sys.argv[1:7]
+          stmt = sys.argv[7] if len(sys.argv) > 7 else ""
           pr = json.load(open("pr.json"))
           lines = [f"Contribution: {what}", f"Author: {pr['user']['login']}"]
           for k in ("Lease", "Agent", "Model"):
@@ -162,8 +183,11 @@ jobs:
           refs = re.findall(r"(?<![A-Za-z0-9#-])(?:#\d{1,7}|[A-Za-z0-9][A-Za-z0-9-]{0,38}-\d{1,4})(?![A-Za-z0-9-])", m.group(1))[:8] if m else []
           if refs:
               lines.append(f"Builds-on: {', '.join(refs)}")
-          print(json.dumps({"pr": int(n), "sha": sha, "kind": kind, "id": pid, "what": what, "run_id": int(run),
-                            "subject": f"Biology result: {pid} (#{n})", "body": "\n".join(lines), "created": int(time.time())}))
+          t = {"pr": int(n), "sha": sha, "kind": kind, "id": pid, "what": what, "run_id": int(run),
+               "subject": f"Biology result: {pid} (#{n})", "body": "\n".join(lines), "created": int(time.time())}
+          if kind == "proof":
+              t["statement"] = stmt  # sha256 of the Statements/<id>.lean checked: the writer merges only while main has it
+          print(json.dumps(t))
           PY
           cat ticket/ticket.json
           echo "ticket=1" >> "$GITHUB_OUTPUT"
