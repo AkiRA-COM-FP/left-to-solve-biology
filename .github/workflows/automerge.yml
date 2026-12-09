@@ -49,6 +49,8 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           OWN_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -57,7 +59,10 @@ jobs:
           # The pull request the green run belongs to (the run's own list is empty for a fork: then ask the API).
           N=$(printf '%s' "$RUN_PRS" | python3 -I -c 'import json,sys; p=json.load(sys.stdin) or []; print(p[0]["number"] if len(p) == 1 else "")')
           if [ -z "$N" ]; then
-            N=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.state == "open")] | if length == 1 then .[0].number else "" end')
+            # the open pull request from the run's own fork and branch, not any pull request carrying the same commit
+            # (tools/biology_pr_of_run.py: a copier's second pull request on that commit must not block the first)
+            gh api "repos/$REPO/commits/$SHA/pulls" > pulls.json
+            N=$(python3 -I tools/biology_pr_of_run.py --repo "$HEAD_REPO" --branch "$HEAD_BRANCH" < pulls.json)
           fi
           [ -n "$N" ] || { echo "no single open pull request for $SHA: nothing to do"; exit 0; }
           echo "$N" > pr_number.txt
