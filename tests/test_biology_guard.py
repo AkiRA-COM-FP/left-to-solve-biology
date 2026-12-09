@@ -99,6 +99,7 @@ for name, body in [
     ("open Lean Elab, unprefixed meta", "open Lean Elab Tactic in\ndef foo := do let g \u2190 getMainGoal; g.admit\n"),
     ("aesop tactic rule on a meta def", "open Lean in\ndef foo := modifyEnv id\ntheorem demo : True := by aesop (add safe tactic foo)\n"),
     ("double-backtick name", "def k := ``printAxioms\n"),
+    ("unif_hint", "unif_hint (x : Nat) where x =?= 0 |- x + 0 =?= x\n"),
     ("public import", "module\npublic import Mathlib\ntheorem demo : True := trivial\n"),
     ("two modules on one import line", "import Mathlib Foo\ntheorem demo : True := trivial\n"),
     ("import runtime", "import runtime Foo\n"),

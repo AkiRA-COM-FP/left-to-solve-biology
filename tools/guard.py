@@ -38,6 +38,7 @@ FORBIDDEN = [
     "macro", "macro_rules", "syntax", "elab", "elab_rules", "declare_syntax_cat", "notation",
     "infix", "infixl", "infixr", "prefix", "postfix", "initialize", "builtin_initialize",
     "run_cmd", "run_tac", "run_elab", "run_meta", "by_elab",
+    "unif_hint",  # (round 2) a unification hint changes what the elaborator accepts as the statement's type
 ]
 # Patterns refused anywhere in the code, ported from the maths lane's tools/lint.py (site main): the meta-level API that
 # only an elaborator could run (and that no proof needs), the axiom `sorryAx` named directly, the kernel/compiler
