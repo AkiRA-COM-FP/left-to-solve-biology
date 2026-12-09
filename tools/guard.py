@@ -27,12 +27,15 @@ import sys
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,99}$")
-# Keywords refused anywhere in the code (not as part of a dotted name such as `List.prefix`).
+# Keywords refused anywhere in the code (not as part of a dotted name such as `List.prefix`). Every entry that can run
+# code at elaboration time is here: such code could print a forged `#print axioms` report (the kernel audit below) and
+# exit before the real one. `by_elab` is listed in its own right: the leading `by_` means the `elab` entry's lookbehind
+# (no word char before) never matches it. The maths lane's tools/lint.py bans `by_elab` the same way.
 FORBIDDEN = [
     "sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern", "opaque",
     "macro", "macro_rules", "syntax", "elab", "elab_rules", "declare_syntax_cat", "notation",
     "infix", "infixl", "infixr", "prefix", "postfix", "initialize", "builtin_initialize",
-    "run_cmd", "run_tac", "run_elab", "run_meta",
+    "run_cmd", "run_tac", "run_elab", "run_meta", "by_elab",
 ]
 SET_OPTION_OK = re.compile(r"^(maxHeartbeats|maxRecDepth|synthInstance\.maxHeartbeats|synthInstance\.maxSize|"
                            r"linter\.[A-Za-z0-9_.]+|pp\.[A-Za-z0-9_.]+|warningAsError|tactic\.hygienic)$")
