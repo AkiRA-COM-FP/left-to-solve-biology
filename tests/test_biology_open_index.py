@@ -52,8 +52,17 @@ ok(d["open"] == {
     "example-p-two": [{"pr": 14, "by": "carol", "at": "2026-12-09T10:06:00Z"}],
     "example-q": [{"pr": 18, "by": "frank", "at": None}],
 }, f"open pull requests per problem, whitelisted ({d['open']})")
-many = [[n, "Biology result: example-p", "alice", "2026-12-09T10:00:00Z", "x"] for n in range(100, 140)]
+many = [[n, "Biology result: example-p", f"user{n}", "2026-12-09T10:00:00Z", "x"] for n in range(100, 140)]
 ok(len(oi.build(many, KNOWN, "o/r", NOW)["open"]["example-p"]) == oi.PER_PROBLEM, "at most PER_PROBLEM per problem")
+# one account cannot make every problem look taken (junk pull requests): one entry per author and problem, and only the
+# author's PER_AUTHOR oldest open pull requests count
+same = [[n, "Biology result: example-p", "mallory" if n % 2 else "Mallory", "2026-12-09T10:00:00Z", "x"] for n in range(100, 140)]
+ok(oi.build(same, KNOWN, "o/r", NOW)["open"]["example-p"] == [{"pr": 100, "by": "Mallory", "at": "2026-12-09T10:00:00Z"}],
+   "one author's many pull requests on one problem count once (the oldest), whatever the login's case")
+ids = [f"example-z{i:02d}" for i in range(30)]
+spam = [[200 + i, f"Biology result: {pid}", "mallory", "2026-12-09T10:00:00Z", "x"] for i, pid in reversed(list(enumerate(ids)))]
+o = oi.build(spam, KNOWN | set(ids), "o/r", NOW)["open"]
+ok(sorted(o) == ids[:oi.PER_AUTHOR] and oi.PER_AUTHOR == 10, "one author counts on at most PER_AUTHOR problems: the oldest pull requests")
 ok(oi.due(None, d, NOW) and not oi.due(d, d, NOW + dt.timedelta(minutes=5)) and oi.due(d, d, NOW + dt.timedelta(minutes=61))
    and oi.due(d, dict(d, open={}), NOW), "pushed when changed, or once an hour")
 

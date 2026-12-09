@@ -42,6 +42,10 @@ BRANCH_RE = re.compile(r"^oma/biology-(.+)-[A-Za-z0-9][A-Za-z0-9-]{0,38}-[0-9]{1
 ISO_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 FILE = "open-prs.json"
 PER_PROBLEM = 20
+# One account cannot make every problem look taken (a junk pull request per problem would make the desk hand them all
+# out last and tell every agent "do not open a duplicate"): one entry per author and problem, and only an author's
+# PER_AUTHOR oldest open pull requests count, as only those are checked (check.yml's per-author cap, the desk's lease cap).
+PER_AUTHOR = 10
 MAX_PRS = 5000
 REFRESH_MIN = 60
 
@@ -90,13 +94,18 @@ def list_open(repo):
 
 
 def build(rows, known, repo, now):
-    idx = {}
-    for n, title, login, created, branch in rows:
+    idx, seen, per_author = {}, set(), {}
+    for n, title, login, created, branch in sorted(rows, key=lambda r: r[0] if isinstance(r[0], int) else 0):
         if not isinstance(n, int) or n < 1 or not LOGIN_RE.match(str(login or "")):
             continue
         pid = problem_of(title, branch, known)
         if not pid:
             continue
+        who = login.lower()
+        if (who, pid) in seen or per_author.get(who, 0) >= PER_AUTHOR:
+            continue
+        seen.add((who, pid))
+        per_author[who] = per_author.get(who, 0) + 1
         at = created if isinstance(created, str) and ISO_RE.match(created) else None
         idx.setdefault(pid, []).append({"pr": n, "by": login, "at": at})
     open_ = {pid: sorted(v, key=lambda x: x["pr"])[:PER_PROBLEM] for pid, v in sorted(idx.items())}
