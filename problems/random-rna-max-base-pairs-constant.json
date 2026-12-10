@@ -15,5 +15,15 @@
   "verify_note": "Lower bound: by superadditivity any exact value E[N(X_n)]/n is a valid lower bound; a submission may output n and the exact integer sum of N over all 4^n strings (re-checkable only for small n), or a compact Lueker/Kiwi–Soto-style certificate (finite-state DP lower bound with an exact inequality check). Upper bound: a counting/automaton certificate (e.g. a first-moment or Dančík–Paterson-type argument with an explicit weighted transfer matrix and positive vector verified in integer arithmetic). Everything must re-verify in exact arithmetic within ~10 minutes, or be a Lean 4 proof.",
   "quantity": "Rational bounds L ≤ beta ≤ U for beta = lim E[N(X_n)]/n (min hairpin 3, pairs AU/GC/GU, uniform letters); target L > 0.30 or U < 0.49.",
   "proposer": "GuillaumeBAUD-coder",
-  "plain_statement": "Prove tighter bounds on the largest number of base pairs a random RNA sequence can form, per letter on average (simulations suggest about 0.39; proofs give only 0.22 to 0.5)."
+  "plain_statement": "Prove tighter bounds on the largest number of base pairs a random RNA sequence can form, per letter on average (simulations suggest about 0.39; proofs give only 0.22 to 0.5).",
+  "target": {
+    "known": [
+      "10143452/46137344",
+      "1/2"
+    ],
+    "beat": {
+      "lower": "0.30",
+      "upper": "0.49"
+    }
+  }
 }

@@ -328,9 +328,10 @@ jobs:
           RC=0
           if [ -n "$D" ] && { [ "$V" = certified ] || [ "$V" = reproducible ]; }; then
             T=$(openssl rand -hex 16); echo "::stop-commands::$T"
-            BIOLOGY_SANDBOX=docker bash base/tools/biology_run.sh "pr/$D" > run.txt 2>&1; RC=$?
+            BIOLOGY_SANDBOX=docker bash base/tools/biology_run.sh "pr/$D" "base/problems/$ID.json" > run.txt 2>&1; RC=$?
             cat run.txt; echo "::$T::"
-            case $RC in 0) VERDICT=reproducible;; 1) VERDICT=not_reproduced;; *) VERDICT=error;; esac
+            # 3: the run agrees with the claim but the problem has no machine-readable target (needs_review: never merged here)
+            case $RC in 0) VERDICT=reproducible;; 1) VERDICT=not_reproduced;; 3) VERDICT=needs_review;; *) VERDICT=error;; esac
           else
             VERDICT=needs_review
             echo "The $V contract (or a note on its own) is read by people: nothing to re-run." > run.txt

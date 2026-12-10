@@ -22,6 +22,9 @@ import re
 import sys
 import unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import biology_claim  # noqa: E402  (exact rationals of a certified problem's target)
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 DIR = os.path.join(ROOT, "problems")
 
@@ -34,7 +37,7 @@ FIELDS = [
 ]
 VERIFY = ["lean", "certified", "reproducible", "review"]
 KEYS_REQUIRED = ["id", "title", "statement", "why_open", "references", "fields", "verify", "verify_note", "proposer"]
-KEYS_OPTIONAL = ["quantity", "authors", "year", "plain_statement"]
+KEYS_OPTIONAL = ["quantity", "authors", "year", "plain_statement", "target"]
 LIMITS = {"title": (8, 160), "statement": (80, 8000), "why_open": (40, 3000), "verify_note": (30, 1500), "quantity": (10, 600), "plain_statement": (30, 300)}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{4,70}$")
 # The patterns are written so that Python's re and JavaScript's RegExp (lib/biology-core.ts, no "u" flag) agree on every
@@ -135,6 +138,14 @@ def check(obj, filename, author=None, known=None):
             text("quantity")
     elif "quantity" in obj:
         errs.append("quantity: only for the certified and reproducible contracts")
+    if "target" in obj:
+        if v != "certified":
+            errs.append("target: only for the certified contract")
+        else:
+            try:
+                biology_claim.parse_target(obj["target"])
+            except biology_claim.Refused as e:
+                errs.append(f"target: {e}")
     prop = obj["proposer"]
     if not isinstance(prop, str) or not LOGIN_RE.fullmatch(prop):
         errs.append("proposer: your GitHub login")

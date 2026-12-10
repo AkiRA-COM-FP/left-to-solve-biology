@@ -14,5 +14,19 @@
   "verify": "certified",
   "verify_note": "Submission outputs a rational bound and a certificate verified in exact arithmetic. Lower bound: e.g. a twisted-cylinder (or other) transfer operator together with an explicit nonnegative vector v with T v ≥ λ0 v entrywise (exact integers) and a proof/Lean lemma that the cylinder growth rate lower-bounds λ; upper bound: e.g. an explicit finite twig/recurrence system with a certified dominant-root bound (exact polynomial root isolation). The certificate must re-check within ~10 minutes; compact certificates or Lean proofs with kernel-checked computation are expected.",
   "quantity": "Rational L with lambda ≥ L > 4.00253, or rational U with lambda ≤ U < 4.5238.",
-  "proposer": "GuillaumeBAUD-coder"
+  "proposer": "GuillaumeBAUD-coder",
+  "target": {
+    "known": [
+      "4.00253",
+      "4.5238"
+    ],
+    "estimate": [
+      "4.06",
+      "4.07"
+    ],
+    "beat": {
+      "lower": "4.00253",
+      "upper": "4.5238"
+    }
+  }
 }

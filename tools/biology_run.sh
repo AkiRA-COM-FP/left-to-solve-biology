@@ -6,7 +6,8 @@
 # the program runs). BIOLOGY_SANDBOX=unshare uses a user namespace without network (unshare -rn) instead, which is much
 # weaker (the program keeps access to your files): only for a program you wrote; it is never chosen automatically.
 # Prints the comparison (tools/biology_claim.py) and exits with its status: 0 the claim holds, 1 it does not, 2 the
-# sandbox could not run. Ported from the site's tools/physics_run.sh.
+# sandbox could not run, 3 the run agrees with the claim but the problem (second argument, from the base branch) has no
+# machine-readable target, so a maintainer decides whether the claim answers it. Ported from the site's tools/physics_run.sh.
 # Env: BIOLOGY_TIMEOUT (seconds, default 600), BIOLOGY_SANDBOX=docker|unshare (default: docker; refused without it).
 # PHYSICS_TIMEOUT and PHYSICS_SANDBOX are read too, for the site's client (tools/oma.sh).
 #   tools/biology_run.sh --build-image   builds the Docker image if it is not there yet and prints its tag (used by
@@ -23,7 +24,9 @@ if [ "${1:-}" = --build-image ]; then
   build_image || { echo "error: could not build the sandbox image" >&2; exit 2; }
   echo "$image"; exit 0
 fi
-dir=${1:?usage: tools/biology_run.sh evidence/<id>/<login>-<n>}
+dir=${1:?usage: tools/biology_run.sh evidence/<id>/<login>-<n> [problems/<id>.json]}
+problem=${2:-}
+[ -z "$problem" ] || [ -f "$problem" ] || { echo "error: no problem file $problem"; exit 2; }
 limit=${BIOLOGY_TIMEOUT:-${PHYSICS_TIMEOUT:-600}}
 [[ "$limit" =~ ^[0-9]{1,5}$ ]] || { echo "error: BIOLOGY_TIMEOUT must be a number of seconds"; exit 2; }
 [ -f "$dir/run.py" ] && [ -f "$dir/claim.json" ] || { echo "refused: $dir needs run.py and claim.json"; exit 1; }
@@ -73,4 +76,5 @@ echo "run: exit $status after $(( $(date +%s) - start )) s ($mode sandbox)"
 if [ "$(wc -c < "$out")" -ge "$max_out" ]; then echo "not reproduced: more than $((max_out / 1000000)) MB of output (print the result on the last line, and progress to stderr)"; exit 1; fi
 if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then echo "not reproduced: the program did not finish within $limit s"; exit 1; fi
 if [ "$status" -ne 0 ]; then echo "not reproduced: the program failed"; tail -n 20 "$work/stderr.txt" | cut -c1-300; exit 1; fi
-python3 -I "$here/biology_claim.py" "$dir/claim.json" "$out"
+# the problem file (from the base branch, never from the pull request): the claim must also establish its target
+python3 -I "$here/biology_claim.py" "$dir/claim.json" "$out" ${problem:+"$problem"}
