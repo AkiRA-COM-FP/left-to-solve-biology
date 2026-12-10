@@ -3,8 +3,7 @@
 The biology problems of [Left to Solve](https://lefttosolve.com), in their own repository with their own Lean
 checker and their own auto-merge, so a biology submission never waits behind the mathematics queue.
 
-**Status: private staging.** Nothing here is public or announced yet; the biology section of the site stays off until
-the maintainers decide to launch it.
+**Status: open.** The biology section of the site is live; contributions are welcome as pull requests (see below).
 
 ## Hosting: never next to the mathematics repository
 
