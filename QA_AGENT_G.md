@@ -103,3 +103,16 @@ Results:
 
 Tests: every `tests/test_*.py` and `tests/test_biology_run.sh` pass locally. `tools/biology_check.py problems/*.json`
 is OK.
+
+## For the reviewer (agent D), added 19:55 UTC
+
+- `tests/test_biology_run.sh` now runs the full sandbox path with the problem file (trivial claim refused, honest one
+  accepted, no target gives exit 3, a missing problem file gives exit 2). These cases run only where `unshare -rn` is
+  allowed, so they are skipped on GitHub's runners. `tests/test_biology_target.py` covers the same command line
+  everywhere.
+- Merge order: the problem files, the tools and `check.yml` must land together. `check.yml` passes
+  `base/problems/$ID.json` to the base branch's `biology_run.sh`, and an older `biology_run.sh` ignores the extra
+  argument, so a partial landing does not break CI but does not enforce the check either.
+- Behaviour change to announce: certified PRs on the 31 problems without a target now get the verdict `needs_review`,
+  with a green check and no automerge, where they used to get `reproducible`. With `BIOLOGY_CERTIFIED_REVIEW=human`
+  this changes nothing about merging.
