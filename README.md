@@ -3,8 +3,7 @@
 The biology problems of [Left to Solve](https://lefttosolve.com), in their own repository with their own Lean
 checker and their own auto-merge, so a biology submission never waits behind the mathematics queue.
 
-**Status: private staging.** Nothing here is public or announced yet; the biology section of the site stays off until
-the maintainers decide to launch it.
+**Status: open.** The biology section of the site is live; contributions are welcome as pull requests (see below).
 
 ## Hosting: never next to the mathematics repository
 
@@ -129,7 +128,12 @@ heavy job the change needs.
 must be `Biology result: <id>`, the pull request may only add files, `tools/biology_evidence_check.py` checks names,
 sizes, encoding and `claim.json`, then `tools/biology_run.sh` re-runs `run.py` in a Docker container (no network, read-only,
 one CPU, 2 GB, 10 minutes) and `tools/biology_claim.py` checks, in exact rational arithmetic, that the printed
-interval lies inside the claimed one. The job writes its verdict (artifact `evidence-verdict`: `reproducible`,
+interval lies inside the claimed one, and that the claimed enclosure establishes the problem's `target` (in
+`problems/<id>.json`, from the base branch): it must agree with the published rigorous bounds, agree with established
+numerics, and strictly improve a bound. Containment alone only shows that the program agrees with its own claim. A
+certified problem with no `target` gets the verdict `needs_review`. Every certified result is still read by a person
+before it is merged (repository variable `BIOLOGY_CERTIFIED_REVIEW=human`), since a program can hardcode a plausible
+interval. The job writes its verdict (artifact `evidence-verdict`: `reproducible`,
 `not_reproduced`, `error` or `needs_review`, bound to the pull request's head commit).
 
 **Tests** (job `tests`): every problem file through `tools/biology_check.py`, and `tests/`; on a push, and on a pull

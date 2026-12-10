@@ -51,6 +51,21 @@ check "error output is capped and does not matter" 0 "certified" "$d"
 mkdir -p "$t/link"; ln -s /etc/hostname "$t/link/run.py"; echo '{"interval": ["0", "1"]}' > "$t/link/claim.json"
 check "symbolic links are refused" 1 "symbolic links" "$t/link"
 check "a folder without run.py is refused" 1 "needs run.py" "$t"
+# the problem file (second argument, from the base branch): the claim must also establish the problem's target
+checkp() {  # name, expected exit status, text the output must contain, folder, problem file
+  local out status
+  out=$(BIOLOGY_SANDBOX=unshare BIOLOGY_TIMEOUT=60 bash "$run" "$4" "$5" 2>&1); status=$?
+  if [ "$status" -eq "$2" ] && grep -qF -- "$3" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1 (exit $status): $out" | head -5; fail=$((fail + 1)); fi
+}
+P="$here/problems"
+d=$(case_dir trivial 'print("[\"1/2\", \"1/2\"]")' '{"interval": ["0", "1"]}')
+check "EXAMPLE trivial claim without the problem file: still certified (old call)" 0 "certified" "$d"
+checkp "EXAMPLE trivial claim on Klarner: refused" 1 "contradicts the published rigorous bounds" "$d" "$P/klarner-constant-lattice-animals.json"
+d=$(case_dir honest 'print("{\"interval\": [\"4.0105\", \"4.5238\"]}")' '{"interval": ["4.01", "4.5238"]}')
+checkp "EXAMPLE honest Klarner lower bound: target established" 0 "target established" "$d" "$P/klarner-constant-lattice-animals.json"
+d=$(case_dir notarget 'print("[\"6.2603\", \"6.2604\"]")' '{"interval": ["6.26", "6.27"]}')
+checkp "EXAMPLE problem without target: exit 3 (needs review)" 3 "needs review" "$d" "$P/hodgkin-huxley-fold-of-cycles.json"
+checkp "a missing problem file is an error" 2 "no problem file" "$d" "$t/nope.json"
 # without BIOLOGY_SANDBOX and without a working Docker, nothing runs (never a silent fallback to the weaker unshare mode)
 mkdir -p "$t/nodocker-bin"; printf '#!/bin/sh\nexit 1\n' > "$t/nodocker-bin/docker"; chmod +x "$t/nodocker-bin/docker"
 d=$(case_dir nodocker 'print("{\"interval\": [\"0\", \"1\"]}")' '{"interval": ["0", "1"]}')

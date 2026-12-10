@@ -16,5 +16,19 @@
   "verify_note": "Lower bounds on $\\mu$ come from Janson-type or branching-process counting of self-avoiding path families with a computable generating function. Upper bounds come from explicit restricted-path or finite-strip subadditive constructions. The certificate is a finite object, such as a transfer matrix on a strip of fixed width or a path-family weight table. The checker recomputes the relevant spectral radius or root in exact rational or interval arithmetic and confirms the claimed bound. Strip widths of order 6-10 fit easily in 10 minutes.",
   "quantity": "Lower bound on $\\mu$ (record 0.30) and/or upper bound on $\\mu$ (record 0.503), Alm & Parviainen 2002. Any rigorous improvement counts.",
   "proposer": "GuillaumeBAUD-coder",
-  "plain_statement": "Prove tighter bounds on how fast a clone of cells spreads in the Eden model, a simple grid model of cells invading tissue; simulations know the speed well, proofs much less precisely."
+  "plain_statement": "Prove tighter bounds on how fast a clone of cells spreads in the Eden model, a simple grid model of cells invading tissue; simulations know the speed well, proofs much less precisely.",
+  "target": {
+    "known": [
+      "0.30",
+      "0.503"
+    ],
+    "estimate": [
+      "0.39",
+      "0.42"
+    ],
+    "beat": {
+      "lower": "0.30",
+      "upper": "0.503"
+    }
+  }
 }

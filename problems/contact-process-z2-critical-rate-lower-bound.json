@@ -16,5 +16,18 @@
   "verify_note": "run.py emits the LP window, the rational value lambda*, and a rational dual vector; the checker rebuilds the constraint matrix symbolically and verifies dual feasibility and the sign of the objective in exact rationals (fractions). A level-L=3 window on Z^2 should fit in the 10-minute budget if the certificate is sparse; floating-point LP output alone is not accepted.",
   "quantity": "best certified lower bound on $\\lambda_c(\\mathbb{Z}^2)$ (current 0.362; numerical value ≈ 0.4122)",
   "proposer": "GuillaumeBAUD-coder",
-  "plain_statement": "Prove a better lower bound on the infection rate an epidemic needs to survive in the contact process, the basic grid model where infected sites infect their neighbours and recover (proven so far: 0.362; simulations: about 0.412)."
+  "plain_statement": "Prove a better lower bound on the infection rate an epidemic needs to survive in the contact process, the basic grid model where infected sites infect their neighbours and recover (proven so far: 0.362; simulations: about 0.412).",
+  "target": {
+    "known": [
+      "0.362",
+      null
+    ],
+    "estimate": [
+      "0.41",
+      "0.415"
+    ],
+    "beat": {
+      "lower": "0.362"
+    }
+  }
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare a program's output with its claim (biology contributions, evidence/<id>/<login>-<n>/claim.json).
 
-    python3 -I tools/biology_claim.py claim.json output.txt
+    python3 -I tools/biology_claim.py claim.json output.txt [problems/<id>.json]
 
 The last non-empty line of output.txt must be JSON. Two kinds of claim:
 
@@ -15,7 +15,21 @@ The last non-empty line of output.txt must be JSON. Two kinds of claim:
    exactly; lists and objects element by element. Prints "reproduced". This shows that the run is reproducible, not
    that its result is correct.
 
-Exit status 0 when the claim holds, 1 otherwise. Ported from the site's tools/physics_claim.py (lefttosolve2/open-math-agents), unchanged in substance.
+Target (certified only, when the problem file is given; the problem file must come from the base branch, never from the
+pull request). Containment alone shows only that the run agrees with its own claim: a program printing ["1/2", "1/2"]
+with the claim ["0", "1"] passes it. So the claimed enclosure is also compared with the problem's machine-readable
+"target" (problems/<id>.json, written by a maintainer):
+    {"known": ["lo" | null, "hi" | null],        rigorous bounds already published (optional)
+     "estimate": ["a", "b"],                     where well-established numerics put the value (optional, generous)
+     "beat": {"lower": "a", "upper": "b"},       the claim establishes the target if lo > a, or hi < b
+     "inside": ["a", "b"]}                       ... or if a < lo and hi < b (an isolating enclosure)
+The claimed [lo, hi] must meet the known bounds (else it contradicts a published rigorous result), must meet the
+estimate range (a claim that excludes it is for a maintainer), and must establish at least one of beat/inside. These are
+necessary conditions only: a program that hardcodes a plausible interval still passes, so run.py is read by a person. A problem
+without a "target" cannot be checked by machine: the claim then gets exit status 3 (needs a maintainer), never 0.
+
+Exit status 0 when the claim holds (and establishes the target), 1 when it does not, 3 when the run agrees with the
+claim but the problem has no machine-readable target (a maintainer decides). Ported from the site's tools/physics_claim.py (lefttosolve2/open-math-agents), unchanged in substance.
 """
 import json
 import math
@@ -122,9 +136,81 @@ def compare(claim, output_text):
         return False, f"refused: {e}"
 
 
+TARGET_KEYS = {"known", "estimate", "beat", "inside"}
+
+
+def parse_target(t):
+    """Validate a problem's "target" (raises Refused): returns (known_lo, known_hi, estimate, beat_lo, beat_hi, inside)
+    with None for what is absent. Used by tools/biology_check.py too."""
+    if not isinstance(t, dict) or not t or set(t) - TARGET_KEYS:
+        raise Refused(f"target must be an object with keys among {sorted(TARGET_KEYS)}")
+    klo = khi = est = blo = bhi = inside = None
+    if "known" in t:
+        k = t["known"]
+        if not (isinstance(k, list) and len(k) == 2) or k == [None, None]:
+            raise Refused("target.known must be [lo, hi] with null for an unknown side")
+        klo = None if k[0] is None else exact(k[0], "target.known")
+        khi = None if k[1] is None else exact(k[1], "target.known")
+        if klo is not None and khi is not None and klo > khi:
+            raise Refused("target.known has lo > hi")
+    if "estimate" in t:
+        est = interval(t["estimate"], "target.estimate")
+    if "beat" in t:
+        b = t["beat"]
+        if not isinstance(b, dict) or not b or set(b) - {"lower", "upper"}:
+            raise Refused('target.beat must be {"lower": "a"} and/or {"upper": "b"}')
+        blo = exact(b["lower"], "target.beat") if "lower" in b else None
+        bhi = exact(b["upper"], "target.beat") if "upper" in b else None
+    if "inside" in t:
+        inside = interval(t["inside"], "target.inside")
+    if blo is None and bhi is None and inside is None:
+        raise Refused("target needs beat or inside: what a claim must establish")
+    if est is not None and ((klo is not None and est[1] < klo) or (khi is not None and est[0] > khi)):
+        raise Refused("target.estimate lies outside target.known")
+    return klo, khi, est, blo, bhi, inside
+
+
+def against_target(claim, problem):
+    """(code, message) for a certified claim and its problem (base branch): 0 the claim establishes the target,
+    1 it does not (or contradicts what is known), 3 the problem has no machine-readable target (a maintainer decides)."""
+    try:
+        if not isinstance(problem, dict):
+            raise Refused("the problem file is not a JSON object")
+        if "target" not in problem:
+            return 3, (f"needs review: problems/{problem.get('id', '?')}.json states no machine-readable target, so nothing "
+                       "here checks that the claim answers the problem; a maintainer decides")
+        klo, khi, est, blo, bhi, inside = parse_target(problem["target"])
+        clo, chi = interval(claim.get("interval") if isinstance(claim, dict) else None, "claimed")
+        if (klo is not None and chi < klo) or (khi is not None and clo > khi):
+            return 1, (f"refused: the claimed [{clo}, {chi}] contradicts the published rigorous bounds "
+                       f"[{klo if klo is not None else '-inf'}, {khi if khi is not None else '+inf'}]")
+        if est is not None and (chi < est[0] or clo > est[1]):
+            return 1, (f"refused: the claimed [{clo}, {chi}] misses the range [{est[0]}, {est[1]}] that established "
+                       "numerics give; a maintainer must look")
+        hits = []
+        if blo is not None and clo > blo:
+            hits.append(f"lower bound {clo} > {blo}")
+        if bhi is not None and chi < bhi:
+            hits.append(f"upper bound {chi} < {bhi}")
+        if inside is not None and inside[0] < clo and chi < inside[1]:
+            hits.append(f"enclosure inside ({inside[0]}, {inside[1]})")
+        if not hits:
+            want = []
+            if blo is not None:
+                want.append(f"lo > {blo}")
+            if bhi is not None:
+                want.append(f"hi < {bhi}")
+            if inside is not None:
+                want.append(f"{inside[0]} < lo and hi < {inside[1]}")
+            return 1, f"target not established: the claimed [{clo}, {chi}] does not give " + " or ".join(want)
+        return 0, "target established: " + "; ".join(hits)
+    except Refused as e:
+        return 1, f"refused: {e}"
+
+
 def main(argv):
-    if len(argv) != 2:
-        print("usage: python3 -I tools/biology_claim.py claim.json output.txt")
+    if len(argv) not in (2, 3):
+        print("usage: python3 -I tools/biology_claim.py claim.json output.txt [problems/<id>.json]")
         return 2
     try:
         claim = json.load(open(argv[0], encoding="utf-8"))
@@ -134,7 +220,19 @@ def main(argv):
     out = open(argv[1], encoding="utf-8", errors="replace").read()
     good, msg = compare(claim, out)
     print(msg)
-    return 0 if good else 1
+    if not good:
+        return 1
+    if len(argv) == 3 and isinstance(claim, dict) and "interval" in claim:
+        try:
+            problem = json.load(open(argv[2], encoding="utf-8"))
+        except Exception as e:
+            print(f"refused: the problem file is not valid JSON ({e})")
+            return 1
+        if not isinstance(problem, dict) or problem.get("verify") == "certified":
+            code, msg = against_target(claim, problem)
+            print(msg)
+            return code
+    return 0
 
 
 if __name__ == "__main__":
